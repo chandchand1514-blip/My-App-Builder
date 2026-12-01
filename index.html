@@ -9,7 +9,19 @@
 .wrap{max-width:900px;margin:auto}.hero{padding:22px 18px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(135deg,#102d4c,#0a1d33);margin-bottom:16px}
 .hero h1{margin:0 0 7px;font-size:26px}.hero p{color:var(--muted);margin:0;line-height:1.5}.tag{display:inline-block;color:#8ff4d5;background:#103e3a;border:1px solid #1c6a5d;border-radius:30px;padding:5px 10px;font-size:12px;margin-bottom:10px}
 .panel{background:rgba(13,34,59,.96);border:1px solid var(--line);border-radius:17px;padding:17px;margin:14px 0}.panel h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;font-weight:650;margin:8px 0 6px;font-size:13px;color:#d8e8f8}input,select{width:100%;padding:12px;border:1px solid #31516f;border-radius:10px;background:#071a2e;color:white;font:inherit;min-height:44px}input[type=color]{padding:4px;height:45px}
-select.native-select-source{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important}
+.color-editor{display:grid;grid-template-columns:48px minmax(0,1fr);gap:9px;align-items:center;padding:9px;border:1px solid #31516f;border-radius:13px;background:linear-gradient(145deg,#102b46,#091d32)}
+.color-chip{width:44px;height:44px;border:2px solid #ffffff55;border-radius:11px;box-shadow:inset 0 0 0 1px #0005;cursor:pointer;position:relative}
+.color-chip:after{content:"";position:absolute;inset:-5px;border:1px solid #ffffff20;border-radius:15px;pointer-events:none}
+.color-editor-main{min-width:0;display:grid;gap:7px}
+.color-editor-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.color-editor-top strong{font-size:12px;color:#dcecff;font-weight:650}
+.color-hex{width:100%;min-height:36px;padding:7px 10px;border:1px solid #31516f;border-radius:9px;background:#06172a;color:#eaf4ff;font:600 13px ui-monospace,monospace;letter-spacing:.04em}
+.color-hex:focus{outline:none;border-color:#20c997;box-shadow:0 0 0 3px #20c99722}
+.color-swatches{display:flex;gap:7px;flex-wrap:wrap}
+.color-swatch{width:20px;height:20px;border:1px solid #ffffff55;border-radius:7px;padding:0;cursor:pointer;box-shadow:0 1px 4px #0005}
+.color-swatch:focus-visible{outline:2px solid #8ff4d5;outline-offset:2px}
+.color-native-source{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important}
+@media(max-width:600px){.color-editor{padding:8px;grid-template-columns:42px minmax(0,1fr)}.color-chip{width:39px;height:39px}.color-swatches{gap:6px}.color-swatch{width:18px;height:18px}}select.native-select-source{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important}
 .custom-select{position:relative;width:100%}
 .custom-select-trigger{width:100%;min-height:48px;padding:12px 42px 12px 14px;text-align:left;border:1px solid #31516f;border-radius:12px;background:linear-gradient(180deg,#102b46,#091d32);color:#edf5ff;font:inherit;position:relative;box-shadow:inset 0 1px 0 #ffffff08;transition:border-color .18s,box-shadow .18s}
 .custom-select-trigger:after{content:"";position:absolute;right:16px;top:50%;width:8px;height:8px;border-right:2px solid #8ff4d5;border-bottom:2px solid #8ff4d5;transform:translateY(-70%) rotate(45deg)}
@@ -41,8 +53,8 @@ select.native-select-source{position:absolute!important;width:1px!important;heig
 <section class="panel"><h2>2. App icon, splash screen aur rang</h2><p class="section-note">App install hone par icon aur app khulte waqt splash screen dikhegi.</p><div class="grid">
 <div class="field"><label>App Logo / Icon — Gallery se select karein</label><input id="appIconFile" type="file" accept="image/png,image/jpeg,image/webp"><img id="appIconPreview" class="preview" alt="App icon preview"><div class="hint">Phone ki gallery se image chunein. Square image, 512×512 recommended. PNG, JPG ya WebP (max 4 MB).</div></div><div class="field"><label>Splash Screen Image — Gallery se select karein</label><input id="splashImageFile" type="file" accept="image/png,image/jpeg,image/webp"><img id="splashImagePreview" class="preview" alt="Splash screen preview"><div class="hint">App khulte waqt dikhne wali image. PNG, JPG ya WebP (max 4 MB).</div></div>
 
-<div class="field"><label>App theme color</label><input id="themeColor" type="color" value="#071a33"></div>
-<div class="field"><label>Splash background</label><input id="splashColor" type="color" value="#071a33"></div>
+<div class="field"><label>App theme color</label><div class="color-editor" data-color-editor="themeColor"><button type="button" class="color-chip" aria-label="App theme color choose karein"></button><div class="color-editor-main"><div class="color-editor-top"><strong>Theme shade</strong><span class="hint">HEX code</span></div><input class="color-hex" aria-label="App theme HEX color" value="#071A33" maxlength="7" spellcheck="false"><div class="color-swatches"></div></div><input id="themeColor" class="color-native-source" type="color" value="#071a33" tabindex="-1" aria-hidden="true"></div><div class="hint">App ka primary rang chunein ya HEX code edit karein.</div></div>
+<div class="field"><label>Splash background</label><div class="color-editor" data-color-editor="splashColor"><button type="button" class="color-chip" aria-label="Splash background color choose karein"></button><div class="color-editor-main"><div class="color-editor-top"><strong>Splash shade</strong><span class="hint">HEX code</span></div><input class="color-hex" aria-label="Splash HEX color" value="#071A33" maxlength="7" spellcheck="false"><div class="color-swatches"></div></div><input id="splashColor" class="color-native-source" type="color" value="#071a33" tabindex="-1" aria-hidden="true"></div><div class="hint">App khulte waqt splash screen ka background rang set karein.</div></div>
 <div class="field"><label>Splash screen duration</label><select id="splashDuration"><option value="1500">1.5 seconds</option><option value="2500" selected>2.5 seconds</option><option value="3000">3 seconds</option><option value="4000">4 seconds</option></select></div>
 <div class="field"><label>Status bar style</label><select id="statusBar"><option value="dark">Dark icons</option><option value="light" selected>Light icons</option></select></div>
 </div></section>
@@ -107,6 +119,21 @@ function enhanceSelects(){
   document.addEventListener('click',e=>{document.querySelectorAll('.custom-select.open').forEach(w=>{if(!w.contains(e.target)){w.classList.remove('open');w.querySelector('.custom-select-trigger').setAttribute('aria-expanded','false');}});});
 }
 enhanceSelects();
+function enhanceColorEditors(){
+ const presets=['#071A33','#102B49','#123B5A','#16A879','#20C997','#4D9FFF','#6C63FF','#8B5CF6','#D946EF','#E85D75','#F59E0B','#F4F7FB'];
+ document.querySelectorAll('[data-color-editor]').forEach(editor=>{
+  const id=editor.dataset.colorEditor,input=document.getElementById(id),chip=editor.querySelector('.color-chip'),hex=editor.querySelector('.color-hex'),swatches=editor.querySelector('.color-swatches');
+  const valid=v=>/^#[0-9a-fA-F]{6}$/.test(v);
+  const sync=v=>{if(!valid(v))return;const color=v.toLowerCase();input.value=color;hex.value=color.toUpperCase();chip.style.background=color;};
+  chip.addEventListener('click',()=>{try{input.click();if(input.showPicker)input.showPicker()}catch(e){input.click()}});
+  input.addEventListener('input',()=>sync(input.value));
+  hex.addEventListener('input',()=>{let v=hex.value.trim();if(!v.startsWith('#'))v='#'+v;if(valid(v))sync(v);});
+  hex.addEventListener('blur',()=>{if(!valid(hex.value.trim()))sync(input.value);});
+  presets.forEach(color=>{const b=document.createElement('button');b.type='button';b.className='color-swatch';b.style.background=color;b.title=color;b.setAttribute('aria-label','Color '+color);b.addEventListener('click',()=>sync(color));swatches.appendChild(b);});
+  sync(input.value);
+ });
+}
+enhanceColorEditors();
 async function uploadImage(inputId){const f=$(inputId).files[0];if(!f)return '';const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(f)});const r=await fetch('/api/upload-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileName:f.name,mimeType:f.type,data})});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Image upload nahi ho saki');return d.url}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function downloadLatestApk(){const b=$('latestApkBtn'),h=$('latestApkHint');b.disabled=true;b.textContent='APK dhoondh rahe hain…';h.textContent='GitHub Releases check ho rahe hain…';try{const r=await fetch('/api/releases?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('Release list load nahi hui');const releases=await r.json();const release=releases.find(x=>(x.assets||[]).some(a=>a.name.toLowerCase().endsWith('.apk')));const apk=release&&(release.assets||[]).find(a=>a.name.toLowerCase().endsWith('.apk'));if(!apk){h.textContent='Abhi APK available nahi hai. Pehle Android Build successful hona zaroori hai.';return;}h.textContent='APK mil gaya: '+apk.name;window.location.href=apk.browser_download_url;}catch(e){h.textContent='Download link load nahi hua: '+e.message;}finally{b.disabled=false;b.textContent='⬇ Download Latest APK';}}
