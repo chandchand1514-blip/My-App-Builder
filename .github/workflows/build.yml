@@ -219,16 +219,54 @@ jobs:
           s=re.sub(r'versionCode\s+\d+',f'versionCode {int(os.environ["VERSION_CODE"])}',s)
           s=re.sub(r'versionName\s+"[^"]+"',f'versionName "{os.environ["VERSION_NAME"]}"',s)
           open(gradle,"w").write(s)
-          # Full-screen preference is applied through the app theme.
-          if p.get("fullScreen"):
-            for path in ["generated/android/app/src/main/res/values/styles.xml"]:
-              if os.path.exists(path):
-                t=open(path).read()
-                t=t.replace("</style>",'<item name="android:windowFullscreen">true</item></style>',1)
-                open(path,"w").write(t)
           PY
           cd generated
           npx cap sync android
+
+      - name: Enforce final Android app category and screen behaviour
+        run: |
+          python3 - <<'PY'
+          import json, os, glob, xml.etree.ElementTree as ET
+          p=json.load(open("generated/build-options.json",encoding="utf-8"))
+          manifest="generated/android/app/src/main/AndroidManifest.xml"
+          tree=ET.parse(manifest); root=tree.getroot()
+          A="{http://schemas.android.com/apk/res/android}"
+          app=root.find("application")
+          if app is None: raise SystemExit("Android application node missing after Capacitor sync")
+          app.set(A+"appCategory","productivity")
+          app.set(A+"isGame","false")
+          for intent in root.findall(".//intent-filter"):
+            for category in list(intent.findall("category")):
+              if category.get(A+"name")=="android.intent.category.GAME":
+                intent.remove(category)
+          ET.register_namespace("android","http://schemas.android.com/apk/res/android")
+          tree.write(manifest,encoding="utf-8",xml_declaration=True)
+          # Apply the selected fullscreen setting to every app theme variant,
+          # including night-mode resources, rather than the first style only.
+          for path in glob.glob("generated/android/app/src/main/res/values*/styles.xml"):
+            try:
+              doc=ET.parse(path); changed=False
+              for style in doc.getroot().findall("style"):
+                items=style.findall("item")
+                target=next((x for x in items if x.get("name")=="android:windowFullscreen"),None)
+                if p.get("fullScreen"):
+                  if target is None:
+                    target=ET.SubElement(style,"item",{"name":"android:windowFullscreen"})
+                  target.text="true"; changed=True
+                elif target is not None:
+                  style.remove(target); changed=True
+              if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
+            except ET.ParseError as e:
+              raise SystemExit("Could not safely update Android theme "+path+": "+str(e))
+          # Fail the build if the final source manifest has drifted from the
+          # promised non-game classification.
+          app=ET.parse(manifest).getroot().find("application")
+          if app.get(A+"appCategory")!="productivity" or app.get(A+"isGame")!="false":
+            raise SystemExit("Final Android manifest is not marked as Productivity")
+          if any(x.get(A+"name")=="android.intent.category.GAME" for x in ET.parse(manifest).getroot().findall(".//category")):
+            raise SystemExit("Unexpected GAME launcher category in final Android manifest")
+          print("Verified: Productivity app; GAME category removed; fullscreen="+str(bool(p.get("fullScreen"))))
+          PY
 
       - name: Apply custom launcher icon
         env:
@@ -287,6 +325,27 @@ jobs:
       - name: Build Android APK
         working-directory: generated/android
         run: ./gradlew --no-daemon assembleDebug
+
+      - name: Verify built APK manifest
+        working-directory: generated/android
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT" && test -f "$APK"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/final-apk-manifest.txt
+          python3 - <<'PY'
+          import re
+          s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
+          app=s[s.find("E: application"):s.find("E: activity")] if "E: activity" in s else s
+          category=re.search(r"A: android:appCategory[^=]*=(0x[0-9a-fA-F]+|[^\\n]+)",app)
+          if not category:
+            raise SystemExit("Built APK verification failed: appCategory missing from packaged manifest")
+          if category.group(1).strip().lower() not in ("0x00000007","productivity"):
+            raise SystemExit("Built APK verification failed: appCategory is not productivity: "+category.group(1))
+          if "android.intent.category.GAME" in s:
+            raise SystemExit("Built APK verification failed: GAME intent category found")
+          print("Built APK manifest verified: appCategory=productivity; no GAME intent category.")
+          PY
 
       - name: Build Android App Bundle (optional)
         if: steps.config.outputs.build_type == 'both'
