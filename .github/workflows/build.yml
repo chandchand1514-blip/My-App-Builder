@@ -169,10 +169,23 @@ jobs:
                   if name=="android.permission.READ_EXTERNAL_STORAGE": el.set(A+"maxSdkVersion","32")
                   if name.startswith("android.permission.BLUETOOTH_"): el.set(A+"usesPermissionFlags","neverForLocation")
                   root.insert(0,el); existing.add(name)
-          # Tell Android launchers this is a productivity/business app, not a game.
+          # Explicitly mark this as a non-game productivity app.
+          # appCategory is the modern Android classification; isGame=false
+          # is retained for older Android/OEM launcher compatibility.
           application=root.find("application")
-          if application is not None:
-            application.set(A+"appCategory","productivity")
+          if application is None:
+            raise SystemExit("Android manifest has no application element")
+          application.set(A+"appCategory","productivity")
+          application.set(A+"isGame","false")
+          # Remove any GAME intent category contributed by a plugin/template.
+          for intent_filter in root.findall(".//intent-filter"):
+            for category in list(intent_filter.findall("category")):
+              if category.get(A+"name") == "android.intent.category.GAME":
+                intent_filter.remove(category)
+          if application.get(A+"appCategory") != "productivity" or application.get(A+"isGame") != "false":
+            raise SystemExit("APK manifest is not explicitly marked as a non-game app")
+          if any(category.get(A+"name") == "android.intent.category.GAME" for category in root.findall(".//category")):
+            raise SystemExit("Unexpected GAME intent category found in Android manifest")
           activity=root.find(".//activity")
           if activity is not None:
             from urllib.parse import urlparse
