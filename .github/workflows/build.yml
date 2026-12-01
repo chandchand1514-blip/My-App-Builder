@@ -338,10 +338,10 @@ jobs:
           import re
           s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
           app=s[s.find("E: application"):s.find("E: activity")] if "E: activity" in s else s
-          category=re.search(r"A: android:appCategory[^=]*=(0x[0-9a-fA-F]+|[^\\n]+)",app)
+          category=re.search(r"A: android:appCategory[^=]*=.*?(0x[0-9a-fA-F]+)\\s*$",app,re.MULTILINE)
           if not category:
             raise SystemExit("Built APK verification failed: appCategory missing from packaged manifest")
-          if category.group(1).strip().lower() not in ("0x00000007","productivity"):
+          if int(category.group(1),16) != 7:
             raise SystemExit("Built APK verification failed: appCategory is not productivity: "+category.group(1))
           if "android.intent.category.GAME" in s:
             raise SystemExit("Built APK verification failed: GAME intent category found")
