@@ -340,11 +340,13 @@ jobs:
           category_lines=[line for line in s.splitlines() if "A: android:appCategory" in line]
           if not category_lines:
             raise SystemExit("Built APK verification failed: appCategory missing from packaged manifest")
-          category=re.search(r"0x([0-9a-fA-F]+)\\s*$",category_lines[0])
-          if not category:
+          category_value=category_lines[0].rsplit("0x",1)[-1].strip()
+          try:
+            category_number=int(category_value,16)
+          except ValueError:
             raise SystemExit("Built APK verification failed: could not parse appCategory value: "+category_lines[0])
-          if int(category.group(1),16) != 7:
-            raise SystemExit("Built APK verification failed: appCategory is not productivity: 0x"+category.group(1))
+          if category_number != 7:
+            raise SystemExit("Built APK verification failed: appCategory is not productivity: "+category_value)
           if "android.intent.category.GAME" in s:
             raise SystemExit("Built APK verification failed: GAME intent category found")
           print("Built APK manifest verified: appCategory=productivity; no GAME intent category.")
