@@ -169,6 +169,10 @@ jobs:
                   if name=="android.permission.READ_EXTERNAL_STORAGE": el.set(A+"maxSdkVersion","32")
                   if name.startswith("android.permission.BLUETOOTH_"): el.set(A+"usesPermissionFlags","neverForLocation")
                   root.insert(0,el); existing.add(name)
+          # Tell Android launchers this is a productivity/business app, not a game.
+          application=root.find("application")
+          if application is not None:
+            application.set(A+"appCategory","productivity")
           activity=root.find(".//activity")
           if activity is not None:
             from urllib.parse import urlparse
