@@ -193,14 +193,13 @@ app.get('/api/build-status/:buildId', async (req, res) => {
   }
 });
 
-// Deleting published builds is restricted to a server-side admin key.
+// Temporary public delete endpoint until Google-based admin access is added.
+// Anyone who can access this public builder can currently trigger permanent deletion.
 app.delete('/delete-app/:id', async (req, res) => {
-  const expected = process.env.ADMIN_API_KEY || '';
-  const supplied = req.get('x-admin-api-key') || '';
-  const a = Buffer.from(expected);
-  const b = Buffer.from(supplied);
-  if (!expected || a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-    return res.status(403).json({ error: 'Not authorized' });
+  const origin = req.get('origin');
+  const expectedOrigin = req.protocol + '://' + req.get('host');
+  if (origin && origin !== expectedOrigin) {
+    return res.status(403).json({ error: 'Cross-site delete request blocked' });
   }
   if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid release ID' });
   try {
