@@ -327,5 +327,10 @@ app.get('/auth/google/callback', (req, res, next) => {
   });
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`My App Builder server listening on port ${PORT}`));
+// Vercel detects this root Express entry point. Keep the local/Render listener for development.
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => console.log(`My App Builder server listening on port ${PORT}`));
+}
+
+module.exports = app;
