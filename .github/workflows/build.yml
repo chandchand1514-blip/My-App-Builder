@@ -42,6 +42,8 @@ jobs:
         env:
           EVENT_PATH: ${{ github.event_path }}
           EVENT_NAME: ${{ github.event_name }}
+          SOURCE_REPO: ${{ github.event.client_payload.config.sourceRepo || github.event.client_payload.sourceRepo }}
+          SOURCE_BRANCH: ${{ github.event.client_payload.config.sourceBranch || github.event.client_payload.sourceBranch }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
@@ -60,6 +62,12 @@ jobs:
           app_url=clean(p.get("appUrl"), "", 2000)
           if not app_url.startswith("https://"):
               raise SystemExit("App URL must use HTTPS")
+          source_repo=clean(p.get("sourceRepo"), "", 200)
+          source_branch=clean(p.get("sourceBranch"), "main", 120)
+          if source_repo and not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", source_repo):
+              raise SystemExit("GitHub source repo must be owner/repository")
+          if source_branch and not re.fullmatch(r"[A-Za-z0-9._/-]{1,120}", source_branch):
+              raise SystemExit("Invalid GitHub source branch")
           callback=clean(p.get("callbackUrl"), "", 500)
           app_link=clean(p.get("appLinkUrl"), "", 1000)
           if callback:
@@ -108,7 +116,6 @@ jobs:
             "appId":app_id,
             "appName":app_name,
             "webDir":"www",
-            "server":{"url":app_url,"cleartext":False,"allowNavigation":[app_url.split("/")[2]]},
             "plugins":{
               "SplashScreen":{
                 "launchShowDuration":int(p.get("splashDuration",2500) or 2500),
@@ -120,7 +127,12 @@ jobs:
               "StatusBar":{"backgroundColor":clean(p.get("themeColor"),"#071a33",7),"style":clean(p.get("statusBar"),"light",8).upper()}
             }
           }
+          if not source_repo:
+            config["server"]={"url":app_url,"cleartext":False,"allowNavigation":[app_url.split("/")[2]]}
           json.dump(config,open("generated/capacitor.config.json","w"),indent=2)
+          with open(os.environ["GITHUB_OUTPUT"],"a") as f:
+            f.write(f"source_repo={source_repo}\n")
+            f.write(f"source_branch={source_branch}\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
             f.write(f"app_name={app_name.replace(chr(10),' ')}\n")
             f.write(f"app_id={app_id}\n")
@@ -133,7 +145,24 @@ jobs:
           cd generated
           npm install --no-audit --no-fund
           mkdir -p www
-          printf '<!doctype html><html><head><meta charset="utf-8"></head><body>Loading app…</body></html>' > www/index.html
+          if [ -n "${SOURCE_REPO}" ]; then
+            echo "Bundling website source from ${SOURCE_REPO}@${SOURCE_BRANCH:-main}"
+            git clone --depth 1 --branch "${SOURCE_BRANCH:-main}" "https://github.com/${SOURCE_REPO}.git" /tmp/app-source
+            if [ ! -f /tmp/app-source/index.html ]; then
+              echo "Source repository root must contain index.html for this builder mode."
+              exit 1
+            fi
+            if [ -f /tmp/app-source/package.json ]; then
+              cd /tmp/app-source
+              npm install --no-audit --no-fund
+              npm run build --if-present
+              cd "$GITHUB_WORKSPACE/generated"
+            fi
+            rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.github' /tmp/app-source/ www/
+            test -s www/index.html
+          else
+            printf '<!doctype html><html><head><meta charset="utf-8"></head><body>Loading app…</body></html>' > www/index.html
+          fi
           npx cap add android
 
       - name: Apply Android settings and permissions
