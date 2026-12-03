@@ -110,6 +110,9 @@ jobs:
             "plugHaptics":"@capacitor/haptics@6"
           }
           selected=[pkg for key,pkg in plugins.items() if p.get(key) is True]
+          # These native plugins back controls that are always available in the Builder.
+          for required_plugin in ["@capacitor/splash-screen@6","@capacitor/status-bar@6"]:
+            if required_plugin not in selected: selected.append(required_plugin)
           if p.get("callbackUrl") or p.get("appLinkUrl"):
             if "@capacitor/app@6" not in selected:
               selected.append("@capacitor/app@6")
@@ -227,6 +230,7 @@ jobs:
           if application is None:
             raise SystemExit("Android manifest has no application element")
           category=str(p.get("appCategory","productivity"))
+          if category=="game": category="productivity"
           category_map={
             "game":"game","audio":"audio","video":"video","image":"image",
             "social":"social","communication":"social","news":"news","maps":"maps",
@@ -295,6 +299,7 @@ jobs:
           app=root.find("application")
           if app is None: raise SystemExit("Android application node missing after Capacitor sync")
           category=str(p.get("appCategory","productivity"))
+          if category=="game": category="productivity"
           category_map={
             "game":"game","audio":"audio","video":"video","image":"image",
             "social":"social","communication":"social","news":"news","maps":"maps",
