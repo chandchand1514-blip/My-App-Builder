@@ -414,7 +414,7 @@ jobs:
           test -n "$AAPT" && test -f "$APK"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/final-apk-manifest.txt
           python3 - <<'PY'
-          import re
+          import json, re
           s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
           category_lines=[line for line in s.splitlines() if "A: android:appCategory" in line]
           if not category_lines:
