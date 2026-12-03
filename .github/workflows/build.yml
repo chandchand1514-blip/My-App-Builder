@@ -232,8 +232,9 @@ jobs:
           application=root.find("application")
           if application is None:
             raise SystemExit("Android manifest has no application element")
-          category=str(p.get("appCategory","productivity"))
-          if category=="game": category="productivity"
+          # This builder is for ordinary apps only. Do not inherit a stale or
+          # user-supplied category from a previous build; force Android productivity.
+          category="productivity"
           category_map={
             "game":"game","audio":"audio","video":"video","image":"image",
             "social":"social","communication":"social","news":"news","maps":"maps",
@@ -434,9 +435,33 @@ jobs:
             rm -f generated/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           fi
           if [ -f /tmp/custom-splash ]; then
-            mkdir -p generated/android/app/src/main/res/drawable
+            # Keep a full-resolution drawable for legacy Android and a no-density
+            # resource for Android 12+ splash-screen icon rendering.
+            mkdir -p generated/android/app/src/main/res/drawable generated/android/app/src/main/res/drawable-nodpi
             convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background '#071a33' -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable/splash.png
+            convert /tmp/custom-splash -auto-orient -thumbnail '432x768>' -background '#071a33' -gravity center -extent 432x768 generated/android/app/src/main/res/drawable-nodpi/splash.png
           fi
+          # Android 12+ uses the platform SplashScreen API before the Capacitor
+          # WebView starts. Point that native launch screen at the uploaded image.
+          python3 - <<'PY'
+          import glob,xml.etree.ElementTree as ET
+          for path in glob.glob("generated/android/app/src/main/res/values*/styles.xml"):
+            try:
+              doc=ET.parse(path); changed=False
+              for style in doc.getroot().findall("style"):
+                if style.get("name") not in ("AppTheme.NoActionBar","AppTheme.NoActionBarLaunch"):
+                  continue
+                for name,value in {
+                  "android:windowSplashScreenAnimatedIcon":"@drawable/splash",
+                  "android:windowSplashScreenBackground":"#071a33"
+                }.items():
+                  item=next((x for x in style.findall("item") if x.get("name")==name),None)
+                  if item is None: item=ET.SubElement(style,"item",{"name":name})
+                  if item.text!=value: item.text=value; changed=True
+              if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
+            except ET.ParseError as e:
+              raise SystemExit("Could not configure Android 12 splash resources: "+str(e))
+          PY
 
       - name: Build Android APK
         working-directory: generated/android
