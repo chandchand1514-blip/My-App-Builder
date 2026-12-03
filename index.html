@@ -47,6 +47,20 @@
 .upload-card{display:flex;align-items:center;gap:11px;min-height:76px;padding:12px;border:1px dashed #3d7185;border-radius:14px;background:linear-gradient(145deg,#102e49,#0a2036);cursor:pointer;transition:border-color .18s,background .18s,transform .18s}.upload-card:hover{border-color:#20c997;background:linear-gradient(145deg,#123d4e,#0b2940);transform:translateY(-1px)}
 .upload-symbol{display:grid;place-items:center;width:42px;height:42px;flex:0 0 42px;border-radius:12px;background:#12483f;color:#9ff4d9;font-size:24px}.upload-copy{display:grid;gap:4px;min-width:0;flex:1}.upload-copy strong{font-size:13px;color:#edf5ff}.upload-copy small{font-size:11px;color:var(--muted)}.upload-action{padding:8px 10px;border:1px solid #286b68;border-radius:9px;background:#10483e;color:#9ff4d9;font-size:11px;font-weight:800;white-space:nowrap}.field-label{margin-bottom:8px}.file-input-hidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important}
 @media(max-width:600px){.wizard-progress-label{align-items:flex-start;flex-direction:column;gap:4px}.wizard-progress-label span{text-align:left}.wizard-nav{gap:8px}.wizard-nav .btn{font-size:14px;padding:13px 10px}.upload-card{gap:8px;padding:10px}.upload-symbol{width:38px;height:38px;flex-basis:38px}.upload-action{padding:7px 8px}}
+
+/* Mobile layout: vertical scrolling only */
+html,body{width:100%;max-width:100%;min-height:100%;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-x:none;touch-action:pan-y}
+body{overscroll-behavior-y:contain}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+.wrap,.hero,.panel,.wizard-step,.grid,.field,.checks,.app,.review-row{max-width:100%;min-width:0}
+.grid,.checks{width:100%}
+input,select,textarea,button{max-width:100%}
+img,video,canvas,iframe{max-width:100%;height:auto}
+pre,code,.build-meta,.review-row strong{overflow-wrap:anywhere;word-break:break-word}
+.language-control{min-width:0;max-width:100%}
+.language-control select,.language-control .custom-select{max-width:100%}
+.language-control .custom-select-menu{overflow-x:hidden!important;overflow-y:auto!important;touch-action:pan-y}
+@media(max-width:640px){body{padding:10px}.wrap{width:100%;max-width:100%}.hero,.panel{width:100%;margin-left:0;margin-right:0}.grid,.checks{grid-template-columns:minmax(0,1fr)}}
 </style></head>
 <body><main class="wrap">
 <header class="hero"><div class="hero-top"><span class="tag">NO-CODE ANDROID STUDIO</span><div class="language-control notranslate" translate="no"><span aria-hidden="true">🌐</span><label class="language-label" for="pageLanguage">भाषा / Language</label><select id="pageLanguage" aria-label="Choose language"><option value="hi">हिन्दी</option><option value="hinglish" selected>Hinglish</option><option value="en">English</option><option value="bn">বাংলা</option><option value="ta">தமிழ்</option><option value="te">తెలుగు</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option><option value="pa">ਪੰਜਾਬੀ</option><option value="or">ଓଡ଼ିଆ</option><option value="as">অসমীয়া</option><option value="ur">اردو</option><option value="sa">संस्कृतम्</option><option value="kok">कोंकणी</option><option value="mni">মৈতৈলোন্</option><option value="ne">नेपाली</option><option value="ks">कॉशुर</option><option value="sd">سنڌي</option><option value="doi">डोगरी</option><option value="brx">बड़ो</option><option value="sat">संताली</option></select></div></div><h1>My App Builder</h1><p>Apni website ko Android app mein badlein. App identity, icon, splash screen, navigation, native permissions aur build options ek jagah set karein.</p><div id="google_translate_element" aria-hidden="true"></div></header>
