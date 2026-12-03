@@ -221,7 +221,7 @@ app.delete('/delete-app/:id', async (req, res) => {
 const buildAttempts = new Map();
 const buildSources = new Map();
 const BUILD_SOURCE_TTL_MS = 30 * 60 * 1000;
-const BUILD_SOURCE_MAX_BYTES = 120 * 1024 * 1024;
+const BUILD_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
 function pruneBuildSources() {
   const now = Date.now();
@@ -340,7 +340,7 @@ async function buildHandler(req, res) {
           timeout: 90000
         }
       );
-      const archive = Buffer.from(archiveResponse.data);
+      const archive = Buffer.isBuffer(archiveResponse.data) ? archiveResponse.data : Buffer.from(archiveResponse.data);
       if (!archive.length || archive.length > BUILD_SOURCE_MAX_BYTES) {
         return res.status(413).json({ success: false, error: 'GitHub source archive 120 MB se badi hai' });
       }
