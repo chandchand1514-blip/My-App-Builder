@@ -432,6 +432,13 @@ jobs:
             raise SystemExit("Built APK verification failed: packaged appCategory does not match selection. Expected "+str(expected)+", got "+str(category_number))
           if selected != "game" and "android.intent.category.GAME" in s:
             raise SystemExit("Built APK verification failed: GAME intent category found for non-game app")
+          # Verify the packaged application flag as well as its category.
+          game_lines=[line for line in s.splitlines() if "android:isGame" in line]
+          if selected != "game":
+            if not game_lines:
+              raise SystemExit("Built APK verification failed: android:isGame missing from packaged manifest")
+            if any(re.search(r"=\\s*true\\b", line, re.I) for line in game_lines):
+              raise SystemExit("Built APK verification failed: android:isGame=true in a non-game APK")
           print("Built APK manifest verified: selected category="+selected+"; Android appCategory="+str(category_number)+".")
           PY
 
