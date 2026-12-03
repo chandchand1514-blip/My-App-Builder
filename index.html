@@ -7,7 +7,7 @@
 :root{--bg:#061426;--panel:#0d223b;--panel2:#102b49;--line:#24415f;--text:#edf5ff;--muted:#9bb0c8;--green:#20c997;--blue:#4d9fff}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#12365a 0,#061426 55%);color:var(--text);font:15px system-ui,Arial,sans-serif;padding:18px}
 .wrap{max-width:900px;margin:auto}.hero{padding:22px 18px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(135deg,#102d4c,#0a1d33);margin-bottom:16px}
-.hero h1{margin:0 0 7px;font-size:26px}.hero p{color:var(--muted);margin:0;line-height:1.5}.tag{display:inline-block;color:#8ff4d5;background:#103e3a;border:1px solid #1c6a5d;border-radius:30px;padding:5px 10px;font-size:12px;margin-bottom:10px}
+.hero-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}.hero-top .tag{margin:0}.language-control{display:flex;align-items:center;gap:7px;padding:6px 9px;border:1px solid #31516f;border-radius:12px;background:#071a2e;color:#8ff4d5;max-width:58%}.language-label{font-size:11px!important;margin:0!important;white-space:nowrap;color:#b9d9e8!important}.language-control select{width:auto;min-width:88px;max-width:145px;min-height:34px;padding:5px 24px 5px 8px;border:0;background:transparent;font-size:12px}.language-control .custom-select{min-width:100px}.language-control .custom-select-trigger{min-height:34px;padding:6px 28px 6px 8px;border:0;background:transparent;font-size:12px}.language-control .custom-select-trigger:after{right:9px;width:6px;height:6px}#google_translate_element{display:none!important}.goog-te-banner-frame,.skiptranslate{display:none!important}body{top:0!important}.hero h1{margin:0 0 7px;font-size:26px}.hero p{color:var(--muted);margin:0;line-height:1.5}.tag{display:inline-block;color:#8ff4d5;background:#103e3a;border:1px solid #1c6a5d;border-radius:30px;padding:5px 10px;font-size:12px;margin-bottom:10px}
 .panel{background:rgba(13,34,59,.96);border:1px solid var(--line);border-radius:17px;padding:17px;margin:14px 0}.panel h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.field{min-width:0}.field.full{grid-column:1/-1}label{display:block;font-weight:650;margin:8px 0 6px;font-size:13px;color:#d8e8f8}input,select{width:100%;padding:12px;border:1px solid #31516f;border-radius:10px;background:#071a2e;color:white;font:inherit;min-height:44px}input[type=color]{padding:4px;height:45px}
 .color-editor{display:grid;grid-template-columns:48px minmax(0,1fr);gap:9px;align-items:center;padding:9px;border:1px solid #31516f;border-radius:13px;background:linear-gradient(145deg,#102b46,#091d32)}
 .color-chip{width:44px;height:44px;border:2px solid #ffffff55;border-radius:11px;box-shadow:inset 0 0 0 1px #0005;cursor:pointer;position:relative}
@@ -35,10 +35,10 @@
 .field .custom-select{margin:0}
 .field .custom-select-trigger{margin:0}
 @media(max-width:600px){.custom-select-menu{max-height:220px}}input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--green)}input[type=file]{padding:8px}.hint{font-size:12px;color:var(--muted);line-height:1.5;margin-top:5px}.checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.check{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#0a1d32}.check label{margin:0;font-weight:500}.btn{width:100%;border:0;border-radius:12px;padding:15px;background:linear-gradient(90deg,#16a879,#20c997);color:#03251e;font-size:16px;font-weight:800;margin-top:15px}.btn:disabled{opacity:.65}.secondary{background:#153654;color:#eaf4ff;border:1px solid #31516f}.status{padding:12px;border-radius:10px;background:#091b2e;color:#b8d1e9;margin-top:12px;white-space:pre-wrap}.progress-track{height:9px;background:#18334e;border-radius:20px;overflow:hidden;margin:10px 0}.progress-fill{height:100%;width:0;background:linear-gradient(90deg,#16a879,#20c997);transition:width .35s}.build-meta{font-size:12px;color:var(--muted);overflow-wrap:anywhere}.build-steps{display:grid;gap:7px;margin-top:10px}.build-step{display:flex;gap:8px;align-items:flex-start;font-size:13px}.build-step.done{color:#8ff4d5}.build-step.failed{color:#ff9b9b}.download-link{display:inline-block;margin:8px 8px 0 0;padding:11px 14px;border-radius:10px;background:#16a879;color:#03251e;font-weight:800;text-decoration:none}.actions-link{color:#8fc6ff}.app{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:13px;border:1px solid var(--line);border-radius:12px;margin:9px 0;background:#0a1d32}.app small{display:block;color:var(--muted);margin-top:4px}.app a{color:#8fc6ff}.delete-btn{border:1px solid #a94355;background:#4a1d2a;color:#ffd9df;border-radius:7px;padding:5px 8px;font:inherit;font-size:11px;font-weight:700;margin-left:8px;line-height:1.2}.delete-btn:disabled{opacity:.55}.modal-backdrop{position:fixed;inset:0;z-index:9999;background:rgba(2,9,18,.78);backdrop-filter:blur(9px);display:none;align-items:center;justify-content:center;padding:20px}.modal-backdrop.show{display:flex}.premium-modal{width:min(100%,390px);background:linear-gradient(155deg,#112b46,#091a2d);border:1px solid #31516f;border-radius:20px;padding:22px;box-shadow:0 24px 80px #0009}.modal-icon{width:42px;height:42px;border-radius:13px;background:#482432;color:#ffb7c3;display:grid;place-items:center;font-size:20px;margin-bottom:14px}.premium-modal h3{margin:0 0 8px;font-size:19px}.premium-modal p{margin:0;color:var(--muted);font-size:13px;line-height:1.55}.modal-actions{display:flex;gap:10px;margin-top:22px}.modal-actions button{flex:1;border-radius:10px;padding:11px 12px;font:inherit;font-weight:700;border:1px solid #31516f;background:#102b49;color:#eaf4ff}.modal-actions .danger{border-color:#a94355;background:linear-gradient(90deg,#a93650,#c34a60);color:#fff}.modal-actions button:disabled{opacity:.6}.preview{max-width:78px;max-height:78px;object-fit:contain;margin-top:8px;border-radius:12px;display:none;background:#fff}.section-note{color:#8ff4d5;font-size:12px;margin:-5px 0 12px}.foot{color:var(--muted);font-size:12px;text-align:center;padding:18px}
-@media(max-width:600px){body{padding:10px}.grid,.checks{grid-template-columns:1fr}.hero h1{font-size:22px}.panel{padding:14px}.app{align-items:flex-start;flex-direction:column}}
+@media(max-width:600px){.hero-top{align-items:flex-start}.language-control{max-width:62%;gap:4px;padding:5px 6px}.language-label{display:none}.language-control .custom-select{min-width:92px}.language-control .custom-select-trigger{font-size:11px}body{padding:10px}.grid,.checks{grid-template-columns:1fr}.hero h1{font-size:22px}.panel{padding:14px}.app{align-items:flex-start;flex-direction:column}}
 </style></head>
 <body><main class="wrap">
-<header class="hero"><span class="tag">NO-CODE ANDROID STUDIO</span><h1>My App Builder</h1><p>Apni website ko Android app mein badlein. App identity, icon, splash screen, navigation, native permissions aur build options ek jagah set karein.</p></header>
+<header class="hero"><div class="hero-top"><span class="tag">NO-CODE ANDROID STUDIO</span><div class="language-control"><span aria-hidden="true">🌐</span><label class="language-label" for="pageLanguage">भाषा / Language</label><select id="pageLanguage" aria-label="Choose language"><option value="hi" selected>हिन्दी</option><option value="en">English</option><option value="bn">বাংলা</option><option value="ta">தமிழ்</option><option value="te">తెలుగు</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option><option value="pa">ਪੰਜਾਬੀ</option><option value="or">ଓଡ଼ିଆ</option><option value="as">অসমীয়া</option><option value="ur">اردو</option><option value="sa">संस्कृतम्</option><option value="kok">कोंकणी</option><option value="mni">মৈতৈলোন্</option><option value="ne">नेपाली</option><option value="ks">कॉशुर</option><option value="sd">سنڌي</option><option value="doi">डोगरी</option><option value="brx">बड़ो</option><option value="sat">संताली</option></select></div></div><h1>My App Builder</h1><p>Apni website ko Android app mein badlein. App identity, icon, splash screen, navigation, native permissions aur build options ek jagah set karein.</p><div id="google_translate_element" aria-hidden="true"></div></header>
 <section class="panel"><h2>📦 Aapke banaye hue apps</h2><button type="button" class="download-link" id="latestApkBtn" onclick="downloadLatestApk()">⬇ Download Latest APK</button><div class="hint" id="latestApkHint">APK banne ke baad yahin se download karein.</div><div id="appList">Apps load ho rahe hain…</div></section>
 <form id="buildForm">
 <section class="panel"><h2>1. App ki pehchan aur website</h2><p class="section-note">Yahan app ka naam, Android package aur woh website bharein jise APK mein chalana hai.</p><div class="grid">
@@ -123,6 +123,27 @@ function enhanceSelects(){
   document.addEventListener('click',e=>{document.querySelectorAll('.custom-select.open').forEach(w=>{if(!w.contains(e.target)){w.classList.remove('open');w.querySelector('.custom-select-trigger').setAttribute('aria-expanded','false');}});});
 }
 enhanceSelects();
+const indianLanguageCodes=['en','bn','ta','te','mr','gu','kn','ml','pa','or','as','ur','sa','kok','mni','ne','ks','sd','doi','brx','sat'];
+function initPageLanguage(){
+ const picker=$('pageLanguage');if(!picker)return;
+ picker.addEventListener('change',()=>{
+  const lang=picker.value;
+  const apply=()=>{
+   const combo=document.querySelector('.goog-te-combo');
+   if(!combo){setTimeout(apply,350);return;}
+   combo.value=lang;combo.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  if(lang==='hi'){const combo=document.querySelector('.goog-te-combo');if(combo){combo.value='';combo.dispatchEvent(new Event('change',{bubbles:true}));}return;}
+  apply();
+ });
+}
+window.googleTranslateElementInit=function(){
+ if(window.google?.translate?.TranslateElement){
+  new google.translate.TranslateElement({pageLanguage:'hi',includedLanguages:indianLanguageCodes.join(','),autoDisplay:false},'google_translate_element');
+ }
+};
+initPageLanguage();
+
 function enhanceColorEditors(){
  const presets=['#071A33','#102B49','#123B5A','#16A879','#20C997','#4D9FFF','#6C63FF','#8B5CF6','#D946EF','#E85D75','#F59E0B','#F4F7FB'];
  document.querySelectorAll('[data-color-editor]').forEach(editor=>{
@@ -130,7 +151,7 @@ function enhanceColorEditors(){
   const valid=v=>/^#[0-9a-fA-F]{6}$/.test(v);
   const sync=v=>{if(!valid(v))return;const color=v.toLowerCase();input.value=color;hex.value=color.toUpperCase();chip.style.background=color;};
   const syncAndNotify=v=>{sync(v);if(valid(v)){input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}};
-  chip.addEventListener('click',()=>{try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch(e){input.click()}});
+  chip.addEventListener('click',()=>{hex.focus();hex.select();});
   input.addEventListener('input',()=>sync(input.value));
   hex.addEventListener('input',()=>{let v=hex.value.trim();if(!v.startsWith('#'))v='#'+v;if(valid(v))syncAndNotify(v);});
   hex.addEventListener('blur',()=>{if(!valid(hex.value.trim()))sync(input.value);});
@@ -230,4 +251,4 @@ $('buildForm').addEventListener('submit',async e=>{
 fetchApps();
 const savedBuildId=localStorage.getItem('myAppBuilderLastBuildId');if(savedBuildId)pollBuild(savedBuildId);
 
-</script></body></html>
+</script><script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script></body></html>
