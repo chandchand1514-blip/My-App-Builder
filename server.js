@@ -301,7 +301,8 @@ async function buildHandler(req, res) {
   if (splashImageUrl && !validHttps(splashImageUrl)) return res.status(400).json({ success: false, error: 'Splash image upload sahi nahi hai' });
 
   const allowedCategories = new Set(['productivity','ai','business','education','finance','tools','social','communication','health','entertainment','lifestyle','shopping','travel','game','audio','video','image','news','maps']);
-  const appCategory = allowedCategories.has(String(p.appCategory || 'productivity')) ? String(p.appCategory || 'productivity') : 'productivity';
+  const requestedCategory=String(p.appCategory||'productivity');
+  const appCategory=allowedCategories.has(requestedCategory)&&requestedCategory!=='game'?requestedCategory:'productivity';
   const payload = {
     appName, packageName, appUrl, sourceRepo, sourceBranch, appCategory, callbackUrl, appLinkUrl, appIconUrl, splashImageUrl,
     versionName: String(p.versionName || '1.0.0').slice(0, 30),
