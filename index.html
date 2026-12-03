@@ -61,6 +61,12 @@ pre,code,.build-meta,.review-row strong{overflow-wrap:anywhere;word-break:break-
 .language-control select,.language-control .custom-select{max-width:100%}
 .language-control .custom-select-menu{overflow-x:hidden!important;overflow-y:auto!important;touch-action:pan-y}
 @media(max-width:640px){body{padding:10px}.wrap{width:100%;max-width:100%}.hero,.panel{width:100%;margin-left:0;margin-right:0}.grid,.checks{grid-template-columns:minmax(0,1fr)}}
+
+/* Render + Android browser: keep the document itself as the scroll surface */
+html{height:auto!important;min-height:100%;overflow-x:hidden!important;overflow-y:auto!important;scrollbar-gutter:auto}
+body{position:static!important;height:auto!important;min-height:100vh!important;overflow-x:hidden!important;overflow-y:visible!important;overscroll-behavior-y:auto!important;touch-action:auto!important}
+body>.wrap{min-height:100vh}
+@media(max-width:900px){html,body{max-height:none!important}body{display:block!important;-webkit-overflow-scrolling:touch}}
 </style></head>
 <body><main class="wrap">
 <header class="hero"><div class="hero-top"><span class="tag">NO-CODE ANDROID STUDIO</span><div class="language-control notranslate" translate="no"><span aria-hidden="true">🌐</span><label class="language-label" for="pageLanguage">भाषा / Language</label><select id="pageLanguage" aria-label="Choose language"><option value="hi">हिन्दी</option><option value="hinglish" selected>Hinglish</option><option value="en">English</option><option value="bn">বাংলা</option><option value="ta">தமிழ்</option><option value="te">తెలుగు</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option><option value="pa">ਪੰਜਾਬੀ</option><option value="or">ଓଡ଼ିଆ</option><option value="as">অসমীয়া</option><option value="ur">اردو</option><option value="sa">संस्कृतम्</option><option value="kok">कोंकणी</option><option value="mni">মৈতৈলোন্</option><option value="ne">नेपाली</option><option value="ks">कॉशुर</option><option value="sd">سنڌي</option><option value="doi">डोगरी</option><option value="brx">बड़ो</option><option value="sat">संताली</option></select></div></div><h1>My App Builder</h1><p>Apni website ko Android app mein badlein. App identity, icon, splash screen, navigation, native permissions aur build options ek jagah set karein.</p><div id="google_translate_element" aria-hidden="true"></div></header>
