@@ -246,6 +246,10 @@ function buildHandler(req, res) {
   const appName = String(p.appName || '').trim();
   const packageName = String(p.packageName || '').trim().toLowerCase();
   const appUrl = String(p.appUrl || '').trim();
+  const sourceRepo = String(p.sourceRepo || '').trim();
+  const sourceBranch = String(p.sourceBranch || 'main').trim();
+  if (sourceRepo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(sourceRepo)) return res.status(400).json({ success: false, error: 'GitHub Source Repo owner/repository format mein dein' });
+  if (sourceBranch && !/^[A-Za-z0-9._\/-]{1,120}$/.test(sourceBranch)) return res.status(400).json({ success: false, error: 'GitHub source branch valid nahi hai' });
   if (!appName || appName.length > 40) return res.status(400).json({ success: false, error: 'App name 1 se 40 characters ka hona chahiye' });
   if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(packageName)) return res.status(400).json({ success: false, error: 'Package ID sahi format mein nahi hai' });
   if (!validHttps(appUrl)) return res.status(400).json({ success: false, error: 'Website URL valid HTTPS URL hona chahiye' });
@@ -265,7 +269,7 @@ function buildHandler(req, res) {
   if (splashImageUrl && !validHttps(splashImageUrl)) return res.status(400).json({ success: false, error: 'Splash image upload sahi nahi hai' });
 
   const payload = {
-    appName, packageName, appUrl, callbackUrl, appLinkUrl, appIconUrl, splashImageUrl,
+    appName, packageName, appUrl, sourceRepo, sourceBranch, callbackUrl, appLinkUrl, appIconUrl, splashImageUrl,
     versionName: String(p.versionName || '1.0.0').slice(0, 30),
     versionCode: Math.max(1, Math.min(2100000000, Number.parseInt(p.versionCode, 10) || 1)),
     orientation: ['default','portrait','landscape'].includes(p.orientation) ? p.orientation : 'default',
