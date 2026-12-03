@@ -136,6 +136,8 @@ body>.wrap,main.wrap{height:auto!important;min-height:100dvh!important;max-heigh
 
 <section class="panel wizard-step" data-step="6" hidden><h2>6. Build &amp; Download</h2><p class="section-note">Aapki settings save ho gayi hain. Build shuru karne se pehle details check karein.</p><div class="review-card" id="buildReview"></div><button class="btn" id="submitBtn" type="button">⚡ APK Build shuru karein</button><div id="buildStatus" class="status" role="status">Build status yahan dikhega. APK build hone ke baad download link aayega.</div><div class="wizard-nav"><button type="button" class="btn secondary wizard-back" data-back="5">← Back</button><span></span></div></section>
 </form>
+
+<section id="appDetailsPage" class="panel" hidden aria-label="Saved app details"><div class="wizard-nav" style="margin-top:0"><button type="button" class="btn secondary" id="appDetailsBack">← Back to Builder</button></div><h2 id="appDetailsTitle">App details</h2><div id="appDetailsContent" class="review-card"></div><div id="appDetailsActions" class="app-actions"></div></section>
 <div class="modal-backdrop" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle"><div class="premium-modal"><div class="modal-icon" aria-hidden="true">🗑️</div><h3 id="deleteModalTitle">APK permanently delete karein?</h3><p id="deleteModalText">Yeh release aur iska APK download link GitHub se hamesha ke liye remove ho jayega. Is action ko undo nahi kiya ja sakta.</p><div class="modal-actions"><button type="button" id="cancelDeleteBtn">Cancel</button><button type="button" class="danger" id="confirmDeleteBtn">Delete permanently</button></div></div></div>
 <div class="foot">My App Builder · Build cloud par GitHub Actions se hota hai. APK ko phone par install karne se pehle permissions check karein.</div>
 </main>
@@ -212,6 +214,9 @@ $('confirmDeleteBtn').addEventListener('click',async()=>{
   }catch(e){$('deleteModalText').textContent=e.message;button.disabled=false;}
   finally{confirmButton.disabled=false;confirmButton.textContent='Delete permanently';}
 });
+function showBuilderPage(){ $('appDetailsPage').hidden=true; $('buildForm').hidden=false; window.scrollTo({top:0,behavior:'smooth'}); }
+$('appDetailsBack')?.addEventListener('click',showBuilderPage);
+async function openAppDetails(id){try{const r=await fetch('/api/releases?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('Saved app details load nahi hui');const releases=await r.json();const release=releases.find(x=>String(x.id)===String(id));if(!release)throw Error('Saved app nahi mila');const cfg=getReleaseConfig(release.body)||{};const asset=(release.assets||[]).find(x=>x.name.toLowerCase().endsWith('.apk'));$('appDetailsTitle').textContent=cfg.appName||String(release.name||'Saved app').split(' | ')[0];const rows=[['App name',cfg.appName||'—'],['Package ID',cfg.packageName||'—'],['Website',cfg.appUrl||'—'],['Category',cfg.appCategory||'productivity'],['Version',cfg.versionName||'—'],['Orientation',cfg.orientation||'default'],['Build type',cfg.buildType||'apk']];$('appDetailsContent').innerHTML=rows.map(([k,v])=>'<div class="review-row"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('');$('appDetailsActions').innerHTML=(asset?'<a class="download-link" href="'+esc(asset.browser_download_url)+'" target="_blank" rel="noopener">⬇ Download APK</a>':'<span class="hint">APK unavailable</span>')+'<button type="button" class="edit-btn" id="detailsEdit">Edit</button><button type="button" class="delete-btn" id="detailsDelete">Delete</button>';$('detailsEdit').addEventListener('click',()=>{showBuilderPage();editApp(id)});$('detailsDelete').addEventListener('click',()=>{showBuilderPage();const b=document.querySelector('[data-delete-id="'+CSS.escape(String(id))+'"]');if(b)openDeleteModal(id,b)});$('buildForm').hidden=true;$('appDetailsPage').hidden=false;window.scrollTo({top:0,behavior:'smooth'});}catch(e){alert(e.message)}}
 function getReleaseConfig(body){
   const match=String(body||'').match(/<!-- MY_APP_BUILDER_CONFIG_START -->([\s\S]*?)<!-- MY_APP_BUILDER_CONFIG_END -->/);
   if(!match)return null;
@@ -232,6 +237,7 @@ async function fetchApps(){
       const id=String(x.id||'');
       return '<div class="app"><div class="app-main">'+icon+'<div class="app-title"><b>'+title+'</b><small>'+new Date(x.published_at).toLocaleString()+'</small></div></div><div class="app-actions">'+(asset?'<a target="_blank" rel="noopener" href="'+esc(asset.browser_download_url)+'">⬇ Download APK</a>':'<span class="hint">APK unavailable</span>')+(id?'<button type="button" class="edit-btn" data-edit-id="'+esc(id)+'">Edit</button><button type="button" class="delete-btn" data-delete-id="'+esc(id)+'">Delete</button>':'')+'</div></div>';
     }).join(''):'<p class="hint">Abhi koi generated app nahi hai.</p>';
+    $('topAppsList').querySelectorAll('[data-open-id]').forEach(b=>b.addEventListener('click',()=>openAppDetails(b.dataset.openId)));
     $('topAppsList').querySelectorAll('[data-edit-id]').forEach(b=>b.addEventListener('click',()=>editApp(b.dataset.editId)));
     $('topAppsList').querySelectorAll('[data-delete-id]').forEach(b=>b.addEventListener('click',()=>openDeleteModal(b.dataset.deleteId,b)));
   }catch(e){$('topAppsList').textContent='App list abhi load nahi ho saki.'}
