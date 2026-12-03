@@ -45,8 +45,9 @@
 <div class="field"><label>App ka naam *</label><input id="appName" required maxlength="40" placeholder="My Shop"></div>
 <div class="field"><label>Package ID *</label><input id="packageName" required value="com.example.myapp" placeholder="com.company.app"><div class="hint">Lowercase letters, numbers aur dots. Example: com.company.shop</div></div>
 <div class="field full"><label>Website / App URL *</label><input id="appUrl" type="url" required placeholder="https://example.com"></div>
-<div class="field"><label>GitHub Source Repo (Recommended)</label><input id="sourceRepo" type="text" value="" placeholder="owner/repository"><div class="hint">Source code ko APK ke andar bundle karne ke liye public GitHub repository dein. Sirf URL-wrapper chahiye to khaali chhodein.</div></div>
-<div class="field"><label>Source Branch</label><input id="sourceBranch" type="text" value="" placeholder="main"><div class="hint">Staff Pro ke liye: google-only-login. Baaki repos ke liye apni branch dein.</div></div>
+<div class="field"><label>GitHub Source Repository</label><input id="sourceRepo" type="text" value="" placeholder="owner/repository"><div class="hint">App ka asli source APK ke andar bundle hoga. Public repository ke liye token optional hai; Private repository ke liye apna GitHub token dein.</div></div>
+<div class="field"><label>Source Branch</label><input id="sourceBranch" type="text" value="" placeholder="main"><div class="hint">Jis branch se APK banana hai, uska naam likhein.</div></div>
+<div class="field full"><label>GitHub Private Access Token (Optional)</label><input id="sourceRepoToken" type="password" value="" placeholder="github_pat_••••••••••••" autocomplete="new-password" autocapitalize="off" spellcheck="false"><div class="hint">Private repository ke liye Contents: Read-only permission wala token. Token sirf is build ke liye secure backend par use hoga; save nahi hoga, build logs ya APK mein nahi jayega. Public repository ke liye khaali chhodein.</div></div>
 <div class="field"><label>Version name</label><input id="versionName" value="1.0.0"></div>
 <div class="field"><label>Version code</label><input id="versionCode" type="number" min="1" value="1"></div>
 <div class="field"><label>Screen orientation</label><select id="orientation"><option value="default">Auto rotate</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
@@ -205,7 +206,7 @@ $('buildForm').addEventListener('submit',async e=>{
     status.textContent='Package ID sahi format mein likhein, jaise com.company.app';return;
   }
   const buildId='build-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);localStorage.setItem('myAppBuilderLastBuildId',buildId);
-  const payload={buildId,sourceRepo:$('sourceRepo').value.trim(),sourceBranch:$('sourceBranch').value.trim()||'main',callbackUrl:$("callbackUrl").value.trim(),appLinkUrl:$("appLinkUrl").value.trim(),appName:$('appName').value.trim(),appUrl:$('appUrl').value.trim(),packageName:pkg.toLowerCase(),versionName:$('versionName').value.trim()||'1.0.0',versionCode:Number($('versionCode').value)||1,orientation:$('orientation').value,buildType:$('buildType').value,appIconUrl:'',splashImageUrl:'',themeColor:$('themeColor').value,splashColor:$('splashColor').value,splashDuration:Number($('splashDuration').value),statusBar:$('statusBar').value};
+  const payload={buildId,sourceRepo:$('sourceRepo').value.trim(),sourceBranch:$('sourceBranch').value.trim()||'main',sourceRepoToken:$('sourceRepoToken').value.trim(),callbackUrl:$("callbackUrl").value.trim(),appLinkUrl:$("appLinkUrl").value.trim(),appName:$('appName').value.trim(),appUrl:$('appUrl').value.trim(),packageName:pkg.toLowerCase(),versionName:$('versionName').value.trim()||'1.0.0',versionCode:Number($('versionCode').value)||1,orientation:$('orientation').value,buildType:$('buildType').value,appIconUrl:'',splashImageUrl:'',themeColor:$('themeColor').value,splashColor:$('splashColor').value,splashDuration:Number($('splashDuration').value),statusBar:$('statusBar').value};
   checks.forEach(k=>payload[k]=$(k).checked);
   btn.disabled=true;btn.textContent='⏳ Build request bhej rahe hain…';
   status.textContent='Gallery se chuni hui images upload ho rahi hain…';
@@ -214,6 +215,8 @@ $('buildForm').addEventListener('submit',async e=>{
     payload.splashImageUrl=await uploadImage('splashImageFile');
     status.textContent='GitHub Actions ko Capacitor Android build request bhej rahe hain…';
     const r=await fetch('/api/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    $('sourceRepoToken').value='';
+    payload.sourceRepoToken='';
     const d=await r.json();
     if(!r.ok||!d.success)throw Error(d.error||'Build request fail hui');
     pollBuild(d.buildId||buildId);
