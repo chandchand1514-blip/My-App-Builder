@@ -45,6 +45,8 @@
 <div class="field"><label>App ka naam *</label><input id="appName" required maxlength="40" placeholder="My Shop"></div>
 <div class="field"><label>Package ID *</label><input id="packageName" required value="com.example.myapp" placeholder="com.company.app"><div class="hint">Lowercase letters, numbers aur dots. Example: com.company.shop</div></div>
 <div class="field full"><label>Website / App URL *</label><input id="appUrl" type="url" required placeholder="https://example.com"></div>
+<div class="field"><label>GitHub Source Repo (Recommended)</label><input id="sourceRepo" type="text" value="chandchand1514-blip/Staff-Attendance" placeholder="owner/repository"><div class="hint">Source code ko APK ke andar bundle karne ke liye public GitHub repository dein. Sirf URL-wrapper chahiye to khaali chhodein.</div></div>
+<div class="field"><label>Source Branch</label><input id="sourceBranch" type="text" value="google-only-login" placeholder="main"><div class="hint">Staff Pro ke liye google-only-login branch set hai.</div></div>
 <div class="field"><label>Version name</label><input id="versionName" value="1.0.0"></div>
 <div class="field"><label>Version code</label><input id="versionCode" type="number" min="1" value="1"></div>
 <div class="field"><label>Screen orientation</label><select id="orientation"><option value="default">Auto rotate</option><option value="portrait">Portrait</option><option value="landscape">Landscape</option></select></div>
@@ -203,7 +205,7 @@ $('buildForm').addEventListener('submit',async e=>{
     status.textContent='Package ID sahi format mein likhein, jaise com.company.app';return;
   }
   const buildId='build-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);localStorage.setItem('myAppBuilderLastBuildId',buildId);
-  const payload={buildId,callbackUrl:$("callbackUrl").value.trim(),appLinkUrl:$("appLinkUrl").value.trim(),appName:$('appName').value.trim(),appUrl:$('appUrl').value.trim(),packageName:pkg.toLowerCase(),versionName:$('versionName').value.trim()||'1.0.0',versionCode:Number($('versionCode').value)||1,orientation:$('orientation').value,buildType:$('buildType').value,appIconUrl:'',splashImageUrl:'',themeColor:$('themeColor').value,splashColor:$('splashColor').value,splashDuration:Number($('splashDuration').value),statusBar:$('statusBar').value};
+  const payload={buildId,sourceRepo:$('sourceRepo').value.trim(),sourceBranch:$('sourceBranch').value.trim()||'main',callbackUrl:$("callbackUrl").value.trim(),appLinkUrl:$("appLinkUrl").value.trim(),appName:$('appName').value.trim(),appUrl:$('appUrl').value.trim(),packageName:pkg.toLowerCase(),versionName:$('versionName').value.trim()||'1.0.0',versionCode:Number($('versionCode').value)||1,orientation:$('orientation').value,buildType:$('buildType').value,appIconUrl:'',splashImageUrl:'',themeColor:$('themeColor').value,splashColor:$('splashColor').value,splashDuration:Number($('splashDuration').value),statusBar:$('statusBar').value};
   checks.forEach(k=>payload[k]=$(k).checked);
   btn.disabled=true;btn.textContent='⏳ Build request bhej rahe hain…';
   status.textContent='Gallery se chuni hui images upload ho rahi hain…';
