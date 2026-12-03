@@ -57,7 +57,7 @@ jobs:
           payload=event.get("client_payload") or {}
           p=payload.get("config") if isinstance(payload.get("config"),dict) else payload
           if os.environ.get("EVENT_NAME") in ("pull_request", "push"):
-              p={"appName":"Staff Pro Builder Test","packageName":"com.staffpro.buildertest","appUrl":"https://staff-attendance-pro910.vercel.app","sourceRepo":"chandchand1514-blip/Staff-Attendance","sourceBranch":"google-only-login","callbackUrl":"staffpro://auth/callback","buildType":"apk"}
+              p={"appName":"Staff Pro Builder Test","packageName":"com.staffpro.buildertest","appUrl":"https://staff-attendance-pro910.vercel.app","sourceRepo":"","sourceBranch":"main","callbackUrl":"staffpro://auth/callback","buildType":"apk"}
           def clean(v, default="", limit=100):
               s=str(v or default).strip()
               return s[:limit]
