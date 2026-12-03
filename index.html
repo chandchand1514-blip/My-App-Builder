@@ -212,7 +212,7 @@ $('confirmDeleteBtn').addEventListener('click',async()=>{
   finally{confirmButton.disabled=false;confirmButton.textContent='Delete permanently';}
 });
 function getReleaseConfig(body){
-  const match=String(body||'').match(/<!-- MY_APP_BUILDER_CONFIG_START -->([\\s\\S]*?)<!-- MY_APP_BUILDER_CONFIG_END -->/);
+  const match=String(body||'').match(/<!-- MY_APP_BUILDER_CONFIG_START -->([\s\S]*?)<!-- MY_APP_BUILDER_CONFIG_END -->/);
   if(!match)return null;
   try{return JSON.parse(match[1].trim())}catch(e){return null}
 }
@@ -223,7 +223,7 @@ async function fetchApps(){
     $('appList').innerHTML=releases.length?releases.map(x=>{
       const cfg=getReleaseConfig(x.body);
       const title=esc(cfg?.appName||String(x.name||'My App').split(' | ')[0]);
-      const icon=cfg?.appIconUrl&&/^https:\\/\\//i.test(cfg.appIconUrl)
+      const icon=cfg?.appIconUrl&&/^https:\/\//i.test(cfg.appIconUrl)
         ?'<span class="app-logo-wrap"><img class="app-logo" src="'+esc(cfg.appIconUrl)+'" alt="" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'grid\'"><span class="app-logo-fallback" style="display:none">📦</span></span>'
         :'<span class="app-logo-wrap"><span class="app-logo-fallback">📦</span></span>';
       const asset=(x.assets||[]).find(z=>z.name.toLowerCase().endsWith('.apk'));
@@ -303,11 +303,13 @@ let currentWizardStep=1;const wizardDraftKey='myAppBuilderWizardDraftV1';
 function persistWizardDraft(){const data={};document.querySelectorAll('#buildForm input:not([type=file]):not([type=password]),#buildForm select').forEach(el=>{if(!el.id)return;data[el.id]=el.type==='checkbox'?el.checked:el.value;});data.step=currentWizardStep;try{localStorage.setItem(wizardDraftKey,JSON.stringify(data));}catch(e){}}
 function restoreWizardDraft(){try{const data=JSON.parse(localStorage.getItem(wizardDraftKey)||'{}');Object.entries(data).forEach(([id,value])=>{if(id==='step')return;const el=$(id);if(!el||el.type==='file'||el.type==='password')return;if(el.type==='checkbox')el.checked=!!value;else el.value=String(value);if(el.tagName==='SELECT')el.dispatchEvent(new Event('change',{bubbles:true}));});currentWizardStep=Math.min(6,Math.max(1,Number(data.step)||1));}catch(e){currentWizardStep=1;}}
 function updateBuildReview(){const rows=[['App name',$('appName').value||'—'],['Website',$('appUrl').value||'—'],['Package ID',$('packageName').value||'—'],['Category',$('appCategory').selectedOptions[0]?.textContent||'—'],['Build type',$('buildType').selectedOptions[0]?.textContent||'—']];$('buildReview').innerHTML=rows.map(([k,v])=>'<div class="review-row"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('');}
-function updateWizardIdentity(){const name=$('appName')?.value.trim()||'Aapka App';$('wizardAppName').textContent=name;const preview=$('appIconPreview');const logo=$('wizardAppLogo'),fallback=$('wizardAppLogoFallback');if(preview&&preview.style.display!=='none'&&preview.src){logo.src=preview.src;logo.hidden=false;fallback.hidden=true;}else{logo.removeAttribute('src');logo.hidden=true;fallback.hidden=false;}}\nfunction showWizardStep(step){currentWizardStep=step;document.querySelectorAll('.wizard-step').forEach(el=>{el.hidden=Number(el.dataset.step)!==step;});$('wizardStepLabel').textContent='Step '+step+' of 6';$('wizardStepName').textContent=wizardStepNames[step];$('wizardProgressFill').style.width=(step/6*100)+'%';$('wizardDots').innerHTML=Array.from({length:6},(_,i)=>'<span class="wizard-dot '+(i+1<step?'done':i+1===step?'active':'')+'"></span>').join('');updateWizardIdentity();if(step===6)updateBuildReview();persistWizardDraft();window.scrollTo({top:0,behavior:'smooth'});}
+function updateWizardIdentity(){const name=$('appName')?.value.trim()||'Aapka App';$('wizardAppName').textContent=name;const preview=$('appIconPreview');const logo=$('wizardAppLogo'),fallback=$('wizardAppLogoFallback');if(preview&&preview.style.display!=='none'&&preview.src){logo.src=preview.src;logo.hidden=false;fallback.hidden=true;}else{logo.removeAttribute('src');logo.hidden=true;fallback.hidden=false;}}
+function showWizardStep(step){currentWizardStep=step;document.querySelectorAll('.wizard-step').forEach(el=>{el.hidden=Number(el.dataset.step)!==step;});$('wizardStepLabel').textContent='Step '+step+' of 6';$('wizardStepName').textContent=wizardStepNames[step];$('wizardProgressFill').style.width=(step/6*100)+'%';$('wizardDots').innerHTML=Array.from({length:6},(_,i)=>'<span class="wizard-dot '+(i+1<step?'done':i+1===step?'active':'')+'"></span>').join('');updateWizardIdentity();if(step===6)updateBuildReview();persistWizardDraft();window.scrollTo({top:0,behavior:'smooth'});}
 function validateWizardStep(step){const panel=document.querySelector('.wizard-step[data-step="'+step+'"]');if(!panel)return true;for(const el of panel.querySelectorAll('input,select,textarea')){if(el.required&&!el.checkValidity()){el.reportValidity();return false;}}if(step===1){const pkg=$('packageName').value.trim();if(pkg.split('.').length<2||pkg.split('.').some(part=>!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(part))){alert('Package ID sahi format mein likhein, jaise com.company.app');$('packageName').focus();return false;}if($('appUrl').value&&!/^https:\/\//i.test($('appUrl').value.trim())){alert('Website URL HTTPS hona chahiye.');$('appUrl').focus();return false;}}return true;}
 document.querySelectorAll('.wizard-next').forEach(btn=>btn.addEventListener('click',()=>{if(!validateWizardStep(currentWizardStep))return;persistWizardDraft();showWizardStep(Number(btn.dataset.next));}));
 document.querySelectorAll('.wizard-back').forEach(btn=>btn.addEventListener('click',()=>showWizardStep(Number(btn.dataset.back))));
-document.querySelectorAll('#buildForm input,#buildForm select').forEach(el=>{el.addEventListener('input',persistWizardDraft);el.addEventListener('change',persistWizardDraft);});\n$('appName').addEventListener('input',updateWizardIdentity);$('appIconFile').addEventListener('change',updateWizardIdentity);
+document.querySelectorAll('#buildForm input,#buildForm select').forEach(el=>{el.addEventListener('input',persistWizardDraft);el.addEventListener('change',persistWizardDraft);});
+$('appName').addEventListener('input',updateWizardIdentity);$('appIconFile').addEventListener('change',updateWizardIdentity);
 restoreWizardDraft();showWizardStep(currentWizardStep);
 fetchApps();
 const savedBuildId=localStorage.getItem('myAppBuilderLastBuildId');if(savedBuildId)pollBuild(savedBuildId);
