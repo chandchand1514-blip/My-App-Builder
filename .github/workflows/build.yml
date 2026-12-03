@@ -424,7 +424,7 @@ jobs:
             category_number=int(category_value,16)
           except ValueError:
             raise SystemExit("Built APK verification failed: could not parse appCategory value: "+category_lines[0])
-          p=json.load(open("../../build-options.json",encoding="utf-8"))
+          p=json.load(open("../build-options.json",encoding="utf-8"))
           selected=str(p.get("appCategory","productivity"))
           category_map={"game":0,"audio":1,"video":2,"image":3,"social":4,"communication":4,"news":5,"maps":6,"productivity":7,"ai":7,"business":7,"education":7,"finance":7,"tools":7,"health":7,"entertainment":2,"lifestyle":7,"shopping":7,"travel":6}
           expected=category_map.get(selected,7)
