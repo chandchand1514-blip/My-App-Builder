@@ -146,6 +146,8 @@ jobs:
             f.write(f"plugin_count={len(selected)}\n")
           with open("generated/build-options.json","w") as f: json.dump(p,f)
           PY
+          SOURCE_REPO="$(python3 -c 'import json; print(json.load(open("generated/build-options.json")).get("sourceRepo", ""))')"
+          SOURCE_BRANCH="$(python3 -c 'import json; print(json.load(open("generated/build-options.json")).get("sourceBranch", "main"))')"
           cd generated
           npm install --no-audit --no-fund
           mkdir -p www
