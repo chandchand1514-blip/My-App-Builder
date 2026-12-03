@@ -469,13 +469,13 @@ jobs:
           # Release notes are public: never publish credentials or secret values.
           blocked=re.compile(r"(token|password|secret|authorization|credential|api.?key)",re.I)
           safe={k:v for k,v in config.items() if not blocked.search(k)}
-          with open("dist/release-notes.md","w",encoding="utf-8") as f:
+          with open("release-notes.md","w",encoding="utf-8") as f:
             f.write("Capacitor Android build. APK is debug-signed for testing. A Play Store production AAB needs your own protected release signing key.\n\n")
             f.write("<!-- MY_APP_BUILDER_CONFIG_START -->\n")
             f.write(json.dumps(safe,ensure_ascii=False,separators=(",",":"))+"\n")
             f.write("<!-- MY_APP_BUILDER_CONFIG_END -->\n")
           PY
-          gh release create "$TAG" dist/* --title "$APP_NAME | $APP_ID" --notes-file dist/release-notes.md
+          gh release create "$TAG" dist/* --title "$APP_NAME | $APP_ID" --notes-file release-notes.md
           echo "Build published: $TAG"
 
       - name: Write build result summary
