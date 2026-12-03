@@ -226,8 +226,18 @@ jobs:
           application=root.find("application")
           if application is None:
             raise SystemExit("Android manifest has no application element")
-          application.set(A+"appCategory","productivity")
-          application.set(A+"isGame","false")
+          category=str(p.get("appCategory","productivity"))
+          category_map={
+            "game":"game","audio":"audio","video":"video","image":"image",
+            "social":"social","communication":"social","news":"news","maps":"maps",
+            "productivity":"productivity","ai":"productivity","business":"productivity",
+            "education":"productivity","finance":"productivity","tools":"productivity",
+            "health":"productivity","entertainment":"video","lifestyle":"productivity",
+            "shopping":"productivity","travel":"maps"
+          }
+          android_category=category_map.get(category,"productivity")
+          application.set(A+"appCategory",android_category)
+          application.set(A+"isGame","true" if category=="game" else "false")
           # Remove any GAME intent category contributed by a plugin/template.
           for intent_filter in root.findall(".//intent-filter"):
             for category in list(intent_filter.findall("category")):
@@ -284,8 +294,17 @@ jobs:
           A="{http://schemas.android.com/apk/res/android}"
           app=root.find("application")
           if app is None: raise SystemExit("Android application node missing after Capacitor sync")
-          app.set(A+"appCategory","productivity")
-          app.set(A+"isGame","false")
+          category=str(p.get("appCategory","productivity"))
+          category_map={
+            "game":"game","audio":"audio","video":"video","image":"image",
+            "social":"social","communication":"social","news":"news","maps":"maps",
+            "productivity":"productivity","ai":"productivity","business":"productivity",
+            "education":"productivity","finance":"productivity","tools":"productivity",
+            "health":"productivity","entertainment":"video","lifestyle":"productivity",
+            "shopping":"productivity","travel":"maps"
+          }
+          app.set(A+"appCategory",category_map.get(category,"productivity"))
+          app.set(A+"isGame","true" if category=="game" else "false")
           for intent in root.findall(".//intent-filter"):
             for category in list(intent.findall("category")):
               if category.get(A+"name")=="android.intent.category.GAME":
@@ -312,8 +331,18 @@ jobs:
           # Fail the build if the final source manifest has drifted from the
           # promised non-game classification.
           app=ET.parse(manifest).getroot().find("application")
-          if app.get(A+"appCategory")!="productivity" or app.get(A+"isGame")!="false":
-            raise SystemExit("Final Android manifest is not marked as Productivity")
+          category=str(p.get("appCategory","productivity"))
+          category_map={
+            "game":"game","audio":"audio","video":"video","image":"image",
+            "social":"social","communication":"social","news":"news","maps":"maps",
+            "productivity":"productivity","ai":"productivity","business":"productivity",
+            "education":"productivity","finance":"productivity","tools":"productivity",
+            "health":"productivity","entertainment":"video","lifestyle":"productivity",
+            "shopping":"productivity","travel":"maps"
+          }
+          expected=category_map.get(category,"productivity")
+          if app.get(A+"appCategory")!=expected or app.get(A+"isGame")!=("true" if category=="game" else "false"):
+            raise SystemExit("Final Android manifest category does not match the selected category")
           if any(x.get(A+"name")=="android.intent.category.GAME" for x in ET.parse(manifest).getroot().findall(".//category")):
             raise SystemExit("Unexpected GAME launcher category in final Android manifest")
           print("Verified: Productivity app; GAME category removed; fullscreen="+str(bool(p.get("fullScreen"))))
@@ -395,11 +424,15 @@ jobs:
             category_number=int(category_value,16)
           except ValueError:
             raise SystemExit("Built APK verification failed: could not parse appCategory value: "+category_lines[0])
-          if category_number != 7:
-            raise SystemExit("Built APK verification failed: appCategory is not productivity: "+category_value)
-          if "android.intent.category.GAME" in s:
-            raise SystemExit("Built APK verification failed: GAME intent category found")
-          print("Built APK manifest verified: appCategory=productivity; no GAME intent category.")
+          p=json.load(open("../../build-options.json",encoding="utf-8"))
+          selected=str(p.get("appCategory","productivity"))
+          category_map={"game":0,"audio":1,"video":2,"image":3,"social":4,"communication":4,"news":5,"maps":6,"productivity":7,"ai":7,"business":7,"education":7,"finance":7,"tools":7,"health":7,"entertainment":2,"lifestyle":7,"shopping":7,"travel":6}
+          expected=category_map.get(selected,7)
+          if category_number != expected:
+            raise SystemExit("Built APK verification failed: packaged appCategory does not match selection. Expected "+str(expected)+", got "+str(category_number))
+          if selected != "game" and "android.intent.category.GAME" in s:
+            raise SystemExit("Built APK verification failed: GAME intent category found for non-game app")
+          print("Built APK manifest verified: selected category="+selected+"; Android appCategory="+str(category_number)+".")
           PY
 
       - name: Build Android App Bundle (optional)
