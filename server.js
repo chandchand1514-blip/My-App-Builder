@@ -300,8 +300,10 @@ async function buildHandler(req, res) {
   if (appIconUrl && !validHttps(appIconUrl)) return res.status(400).json({ success: false, error: 'App icon image upload sahi nahi hai' });
   if (splashImageUrl && !validHttps(splashImageUrl)) return res.status(400).json({ success: false, error: 'Splash image upload sahi nahi hai' });
 
+  const allowedCategories = new Set(['productivity','ai','business','education','finance','tools','social','communication','health','entertainment','lifestyle','shopping','travel','game','audio','video','image','news','maps']);
+  const appCategory = allowedCategories.has(String(p.appCategory || 'productivity')) ? String(p.appCategory || 'productivity') : 'productivity';
   const payload = {
-    appName, packageName, appUrl, sourceRepo, sourceBranch, callbackUrl, appLinkUrl, appIconUrl, splashImageUrl,
+    appName, packageName, appUrl, sourceRepo, sourceBranch, appCategory, callbackUrl, appLinkUrl, appIconUrl, splashImageUrl,
     versionName: String(p.versionName || '1.0.0').slice(0, 30),
     versionCode: Math.max(1, Math.min(2100000000, Number.parseInt(p.versionCode, 10) || 1)),
     orientation: ['default','portrait','landscape'].includes(p.orientation) ? p.orientation : 'default',
