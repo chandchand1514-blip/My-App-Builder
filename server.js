@@ -219,6 +219,31 @@ app.delete('/delete-app/:id', async (req, res) => {
 });
 
 const buildAttempts = new Map();
+const buildSources = new Map();
+const BUILD_SOURCE_TTL_MS = 30 * 60 * 1000;
+const BUILD_SOURCE_MAX_BYTES = 120 * 1024 * 1024;
+
+function pruneBuildSources() {
+  const now = Date.now();
+  for (const [key, item] of buildSources) {
+    if (item.expiresAt <= now) buildSources.delete(key);
+  }
+}
+
+app.get('/api/build-source/:key', (req, res) => {
+  const key = String(req.params.key || '');
+  if (!/^[a-f0-9]{64}$/.test(key)) return res.status(404).end();
+  pruneBuildSources();
+  const item = buildSources.get(key);
+  if (!item) return res.status(404).send('Build source expired or unavailable');
+  res.set({
+    'Content-Type': 'application/gzip',
+    'Content-Length': String(item.buffer.length),
+    'Cache-Control': 'no-store, private',
+    'Content-Disposition': 'attachment; filename="source.tar.gz"'
+  });
+  res.send(item.buffer);
+});
 const buildFields = [
   'permCamera','permMicrophone','permLocation','permNotifications','permPhotos','permFiles','permBluetooth',
   'plugCamera','plugGeolocation','plugFilesystem','plugShare','plugDevice','plugNetwork','plugPreferences',
@@ -230,7 +255,7 @@ function validHttps(value) {
   catch { return false; }
 }
 
-function buildHandler(req, res) {
+async function buildHandler(req, res) {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const now = Date.now();
   const recent = (buildAttempts.get(ip) || []).filter(t => now - t < 60000);
@@ -248,6 +273,13 @@ function buildHandler(req, res) {
   const appUrl = String(p.appUrl || '').trim();
   const sourceRepo = String(p.sourceRepo || '').trim();
   const sourceBranch = String(p.sourceBranch || 'main').trim();
+  const sourceRepoToken = String(p.sourceRepoToken || '').trim();
+  if (sourceRepoToken && (sourceRepoToken.length < 20 || sourceRepoToken.length > 500 || /\\s/.test(sourceRepoToken))) {
+    return res.status(400).json({ success: false, error: 'GitHub Access Token format sahi nahi hai' });
+  }
+  if (sourceRepoToken && !sourceRepo) {
+    return res.status(400).json({ success: false, error: 'Token dene se pehle GitHub Source Repo bharein' });
+  }
   if (sourceRepo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(sourceRepo)) return res.status(400).json({ success: false, error: 'GitHub Source Repo owner/repository format mein dein' });
   if (sourceBranch && !/^[A-Za-z0-9._\/-]{1,120}$/.test(sourceBranch)) return res.status(400).json({ success: false, error: 'GitHub source branch valid nahi hai' });
   if (!appName || appName.length > 40) return res.status(400).json({ success: false, error: 'App name 1 se 40 characters ka hona chahiye' });
@@ -289,29 +321,64 @@ function buildHandler(req, res) {
   delete config.buildId;
   const dispatchPayload = { buildId, config };
 
-  axios.post(
-    `https://api.github.com/repos/${process.env.GITHUB_REPO}/dispatches`,
-    { event_type: 'build-app', client_payload: dispatchPayload },
-    { headers: {
-      Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'My-App-Builder'
-    }, timeout: 15000 }
-  ).then(() => {
+  let sourceArchiveKey = '';
+  try {
+    if (sourceRepo) {
+      const sourceHeaders = {
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'My-App-Builder'
+      };
+      if (sourceRepoToken) sourceHeaders.Authorization = 'Bearer ' + sourceRepoToken;
+      const archiveResponse = await axios.get(
+        'https://api.github.com/repos/' + sourceRepo + '/tarball/' + encodeURIComponent(sourceBranch || 'main'),
+        {
+          headers: sourceHeaders,
+          responseType: 'arraybuffer',
+          maxContentLength: BUILD_SOURCE_MAX_BYTES,
+          maxBodyLength: BUILD_SOURCE_MAX_BYTES,
+          timeout: 90000
+        }
+      );
+      const archive = Buffer.from(archiveResponse.data);
+      if (!archive.length || archive.length > BUILD_SOURCE_MAX_BYTES) {
+        return res.status(413).json({ success: false, error: 'GitHub source archive 120 MB se badi hai' });
+      }
+      pruneBuildSources();
+      sourceArchiveKey = crypto.randomBytes(32).toString('hex');
+      buildSources.set(sourceArchiveKey, { buffer: archive, expiresAt: Date.now() + BUILD_SOURCE_TTL_MS });
+      config.sourceArchiveUrl = (process.env.BUILDER_PUBLIC_URL || 'https://my-app-builder-82nd.onrender.com') + '/api/build-source/' + sourceArchiveKey;
+    }
+
+    await axios.post(
+      `https://api.github.com/repos/${process.env.GITHUB_REPO}/dispatches`,
+      { event_type: 'build-app', client_payload: dispatchPayload },
+      { headers: {
+        Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'My-App-Builder'
+      }, timeout: 15000 }
+    );
     res.status(202).json({ success: true, buildId: payload.buildId, message: 'Build request GitHub Actions ko bhej di gayi hai' });
-  }).catch(error => {
+  } catch (error) {
+    if (sourceArchiveKey) buildSources.delete(sourceArchiveKey);
     const githubStatus = error.response?.status || 0;
     const githubMessage = String(error.response?.data?.message || error.message || 'Unknown GitHub API error').slice(0, 240);
-    console.error('GitHub build dispatch failed:', githubStatus, githubMessage);
+    console.error('GitHub build request failed:', githubStatus || 'network', sourceRepo ? 'source/dispatch request' : 'dispatch request');
     let hint = '';
-    if (githubStatus === 401 || githubStatus === 403) hint = ' Render Environment mein GITHUB_TOKEN ka repository access aur Contents: Read and write permission check karein.';
-    else if (githubStatus === 404) hint = ' GITHUB_REPO ko chandchand1514-blip/My-App-Builder verify karein aur token ko isi repository ka access dein.';
+    if (sourceRepo && (githubStatus === 401 || githubStatus === 403 || githubStatus === 404)) {
+      hint = ' Private repository ke liye usi repository ka Contents: Read-only token dein; public repository ke liye token khaali chhod sakte hain.';
+    } else if (githubStatus === 401 || githubStatus === 403) {
+      hint = ' Builder ke GitHub Actions dispatch credentials check karein.';
+    } else if (githubStatus === 404) {
+      hint = ' Builder ka configured GitHub repository verify karein.';
+    }
     res.status(502).json({
       success: false,
-      error: 'GitHub request failed' + (githubStatus ? ' (' + githubStatus + ')' : '') + ': ' + githubMessage + hint
+      error: (sourceRepo ? 'GitHub source access failed' : 'GitHub build request failed') + (githubStatus ? ' (' + githubStatus + ')' : '') + ': ' + githubMessage + hint
     });
-  });
+  }
 }
 
 app.post(['/build', '/api/build', '/build-app'], buildHandler);
