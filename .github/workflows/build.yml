@@ -135,7 +135,9 @@ jobs:
                 "launchAutoHide":True,
                 "backgroundColor":clean(p.get("splashColor"),"#071a33",7),
                 "showSpinner":False,
-                "androidScaleType":"CENTER_INSIDE"
+                "androidScaleType":"CENTER_INSIDE",
+                "androidSplashResourceName":"splash",
+                "launchFadeOutDuration":200
               },
               "StatusBar":{"backgroundColor":clean(p.get("themeColor"),"#071a33",7),"style":clean(p.get("statusBar"),"light",8).upper()}
             }
@@ -334,6 +336,34 @@ jobs:
               if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
             except ET.ParseError as e:
               raise SystemExit("Could not safely update Android theme "+path+": "+str(e))
+          # Apply theme/status/navigation colours and icon contrast to every
+          # Android theme variant. Capacitor StatusBar also applies them at runtime.
+          theme_color=str(p.get("themeColor","#071a33"))
+          dark_icons=str(p.get("statusBar","light")).lower()=="dark"
+          for path in glob.glob("generated/android/app/src/main/res/values*/styles.xml"):
+            try:
+              doc=ET.parse(path); changed=False
+              for style in doc.getroot().findall("style"):
+                values={
+                  "colorPrimary":theme_color,
+                  "colorPrimaryDark":theme_color,
+                  "colorAccent":theme_color,
+                  "android:colorAccent":theme_color,
+                  "android:statusBarColor":theme_color,
+                  "android:navigationBarColor":theme_color,
+                  "android:windowLightStatusBar":"true" if dark_icons else "false"
+                }
+                for name,value in values.items():
+                  item=next((x for x in style.findall("item") if x.get("name")==name),None)
+                  if item is None: item=ET.SubElement(style,"item",{"name":name})
+                  if item.text!=value: item.text=value; changed=True
+                if style.get("name")=="AppTheme.NoActionBarLaunch":
+                  item=next((x for x in style.findall("item") if x.get("name")=="android:background"),None)
+                  if item is None: item=ET.SubElement(style,"item",{"name":"android:background"})
+                  if item.text!="@drawable/splash": item.text="@drawable/splash"; changed=True
+              if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
+            except ET.ParseError as e:
+              raise SystemExit("Could not safely update Android theme "+path+": "+str(e))
           # Fail the build if the final source manifest has drifted from the
           # promised non-game classification.
           app=ET.parse(manifest).getroot().find("application")
@@ -443,7 +473,7 @@ jobs:
           if selected != "game":
             if not game_lines:
               raise SystemExit("Built APK verification failed: android:isGame missing from packaged manifest")
-            if any(re.search(r"=\\s*true\\b", line, re.I) for line in game_lines):
+            if any(re.search(r"=\s*true\b", line, re.I) for line in game_lines):
               raise SystemExit("Built APK verification failed: android:isGame=true in a non-game APK")
           print("Built APK manifest verified: selected category="+selected+"; Android appCategory="+str(category_number)+".")
           PY
