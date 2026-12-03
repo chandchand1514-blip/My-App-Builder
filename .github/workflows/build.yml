@@ -1,4 +1,5 @@
 name: Capacitor Android Builder
+# Native splash/status bar controls are installed for every generated app; games are not emitted.
 run-name: Capacitor build ${{ github.event.client_payload.buildId || github.run_id }} - ${{ github.event.client_payload.config.appName || github.event.client_payload.appName || 'PR validation' }}
 
 on:
