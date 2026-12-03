@@ -153,7 +153,7 @@ jobs:
           mkdir -p www
           if [ -n "${SOURCE_REPO}" ]; then
             echo "Bundling website source from ${SOURCE_REPO}@${SOURCE_BRANCH:-main}"
-            git clone --depth 1 --branch "${SOURCE_BRANCH:-main}" "https://github.com/${SOURCE_REPO}.git" /tmp/app-source
+            git -c http.https://github.com/.extraheader= clone --depth 1 --branch "${SOURCE_BRANCH:-main}" "https://github.com/${SOURCE_REPO}.git" /tmp/app-source
             if [ ! -f /tmp/app-source/index.html ]; then
               echo "Source repository root must contain index.html for this builder mode."
               exit 1
