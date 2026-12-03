@@ -274,7 +274,7 @@ async function buildHandler(req, res) {
   const sourceRepo = String(p.sourceRepo || '').trim();
   const sourceBranch = String(p.sourceBranch || 'main').trim();
   const sourceRepoToken = String(p.sourceRepoToken || '').trim();
-  if (sourceRepoToken && (sourceRepoToken.length < 20 || sourceRepoToken.length > 500 || /\\s/.test(sourceRepoToken))) {
+  if (sourceRepoToken && (sourceRepoToken.length < 20 || sourceRepoToken.length > 500 || /\s/.test(sourceRepoToken))) {
     return res.status(400).json({ success: false, error: 'GitHub Access Token format sahi nahi hai' });
   }
   if (sourceRepoToken && !sourceRepo) {
