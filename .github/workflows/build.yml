@@ -48,6 +48,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SOURCE_REPO: ${{ github.event.client_payload.config.sourceRepo || github.event.client_payload.sourceRepo }}
           SOURCE_BRANCH: ${{ github.event.client_payload.config.sourceBranch || github.event.client_payload.sourceBranch }}
+          SOURCE_REPO_TOKEN: ${{ secrets.STAFF_SOURCE_TOKEN }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
@@ -154,7 +155,11 @@ jobs:
           if [ -n "${SOURCE_REPO}" ]; then
             echo "Bundling website source from ${SOURCE_REPO}@${SOURCE_BRANCH:-main}"
             mkdir -p /tmp/app-source
-            curl --fail --location --retry 3 --retry-delay 2 "https://codeload.github.com/${SOURCE_REPO}/tar.gz/refs/heads/${SOURCE_BRANCH:-main}" -o /tmp/app-source.tar.gz
+            if [ -z "${SOURCE_REPO_TOKEN}" ]; then
+              echo "::error::Private source repository needs the STAFF_SOURCE_TOKEN Actions secret (Contents: Read-only)."
+              exit 1
+            fi
+            curl --fail --location --retry 3 --retry-delay 2 -H "Authorization: Bearer ${SOURCE_REPO_TOKEN}" "https://api.github.com/repos/${SOURCE_REPO}/tarball/${SOURCE_BRANCH:-main}" -o /tmp/app-source.tar.gz
             tar -xzf /tmp/app-source.tar.gz --strip-components=1 -C /tmp/app-source
             if [ ! -f /tmp/app-source/index.html ]; then
               echo "Source repository root must contain index.html for this builder mode."
