@@ -332,8 +332,30 @@ async function buildHandler(req, res) {
         'User-Agent': 'My-App-Builder'
       };
       if (sourceRepoToken) sourceHeaders.Authorization = 'Bearer ' + sourceRepoToken;
+      // Check repository visibility and branch access separately so GitHub's
+      // private-repository 404 does not look like an unexplained archive failure.
+      const repoApi = 'https://api.github.com/repos/' + sourceRepo;
+      try {
+        await axios.get(repoApi, { headers: sourceHeaders, timeout: 20000 });
+      } catch (checkError) {
+        const status = checkError.response?.status || 0;
+        if (status === 404) throw new Error('GitHub repository not found or token cannot access it. Check owner/repository and grant this token access to that exact private repository with Contents: Read-only.');
+        if (status === 401) throw new Error('GitHub token is invalid or expired. Create a new fine-grained token for this repository.');
+        if (status === 403) throw new Error('GitHub denied access. Check token repository selection and Contents: Read-only permission.');
+        throw checkError;
+      }
+      try {
+        await axios.get(repoApi + '/branches/' + encodeURIComponent(sourceBranch || 'main'), {
+          headers: sourceHeaders, timeout: 20000
+        });
+      } catch (branchError) {
+        if (branchError.response?.status === 404) {
+          throw new Error('Repository is accessible, but branch "' + sourceBranch + '" was not found. Check the Source Branch field (for example: main or google-only-login).');
+        }
+        throw branchError;
+      }
       const archiveResponse = await axios.get(
-        'https://api.github.com/repos/' + sourceRepo + '/tarball/' + encodeURIComponent(sourceBranch || 'main'),
+        repoApi + '/tarball/' + encodeURIComponent(sourceBranch || 'main'),
         {
           headers: sourceHeaders,
           responseType: 'arraybuffer',
