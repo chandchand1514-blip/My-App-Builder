@@ -38,6 +38,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Check Builder backend syntax
+        run: node --check server.js
+
       - name: Install image tools
         run: sudo apt-get update && sudo apt-get install -y imagemagick
 
