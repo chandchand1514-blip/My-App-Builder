@@ -510,7 +510,7 @@ jobs:
                   }
               }
             """ % (str(bool(p.get("splashImageUrl"))).lower(), str(p.get("splashColor","#071a33")), int(p.get("splashDuration",2500) or 2500))
-            source=source[:class_match.end()]+code+source[class_match.end():]
+            source=source[:class_brace+1]+code+source[class_brace+1:]
             open(path,"w",encoding="utf-8").write(source)
           print("Installed full-screen splash overlay; uploaded image="+str(bool(p.get("splashImageUrl"))))
           PY
