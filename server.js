@@ -10,14 +10,63 @@ app.use(express.json({ limit: '7mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(express.static(__dirname));
 
-// Database-free, process-memory app records. They reset when the Render service restarts.
-const appRecords = new Map();
-function listOwnedApps(ownerId) {
-  return [...appRecords.values()].filter(x => x.ownerId === ownerId).sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)).slice(0,100);
+// Persistent app records in Supabase. The secret key stays server-side.
+const SUPABASE_TABLE = 'app_builder_apps';
+function supabaseConfig() {
+  let url = String(process.env.SUPABASE_URL || '');
+  while (url.endsWith('/')) url = url.slice(0, -1);
+  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('Supabase is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY in Render.');
+  return { url, key, headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' } };
 }
-function findOwnedApp(ownerId, id) {
-  const item = appRecords.get(id);
-  return item && item.ownerId === ownerId ? item : null;
+function encryptStoredToken(value) {
+  if (!value) return '';
+  const { key } = supabaseConfig();
+  const secret = crypto.createHash('sha256').update(key).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', secret, iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return [iv.toString('base64'), cipher.getAuthTag().toString('base64'), encrypted.toString('base64')].join('.');
+}
+function decryptStoredToken(value) {
+  if (!value) return '';
+  const { key } = supabaseConfig();
+  const [ivText, tagText, dataText] = value.split('.');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', crypto.createHash('sha256').update(key).digest(), Buffer.from(ivText, 'base64'));
+  decipher.setAuthTag(Buffer.from(tagText, 'base64'));
+  return Buffer.concat([decipher.update(Buffer.from(dataText, 'base64')), decipher.final()]).toString('utf8');
+}
+function fromSupabase(row) {
+  return { id: row.id, ownerId: row.owner_id, buildId: row.build_id, appName: row.app_name, packageName: row.package_name,
+    config: row.config || {}, sourceRepoToken: decryptStoredToken(row.source_repo_token), createdAt: row.created_at };
+}
+async function listOwnedApps(ownerId) {
+  const db = supabaseConfig();
+  const response = await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
+    headers: db.headers, params: { select: '*', owner_id: 'eq.' + ownerId, order: 'created_at.desc', limit: 100 }, timeout: 15000
+  });
+  return (response.data || []).map(fromSupabase);
+}
+async function findOwnedApp(ownerId, id) {
+  const db = supabaseConfig();
+  const response = await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
+    headers: db.headers, params: { select: '*', id: 'eq.' + id, owner_id: 'eq.' + ownerId, limit: 1 }, timeout: 15000
+  });
+  return response.data?.[0] ? fromSupabase(response.data[0]) : null;
+}
+async function saveOwnedApp(record) {
+  const db = supabaseConfig();
+  await axios.post(db.url + '/rest/v1/' + SUPABASE_TABLE, {
+    id: record.id, owner_id: record.ownerId, build_id: record.buildId, app_name: record.appName,
+    package_name: record.packageName, config: record.config, source_repo_token: encryptStoredToken(record.sourceRepoToken),
+    created_at: record.createdAt
+  }, { headers: { ...db.headers, Prefer: 'return=minimal' }, timeout: 15000 });
+}
+async function deleteOwnedApp(ownerId, id) {
+  const db = supabaseConfig();
+  await axios.delete(db.url + '/rest/v1/' + SUPABASE_TABLE, {
+    headers: db.headers, params: { id: 'eq.' + id, owner_id: 'eq.' + ownerId }, timeout: 15000
+  });
 }
 function requireBuilderDevice(req, res, next) {
   const id = String(req.get('X-Builder-Id') || '');
@@ -62,7 +111,7 @@ app.post('/api/upload-image', async (req, res) => {
 app.get('/api/releases', requireBuilderDevice, async (req, res) => {
   try {
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ error: 'Release service is not configured' });
-    const records = listOwnedApps(req.builderId);
+    const records = await listOwnedApps(req.builderId);
     const headers = { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     const releases = await Promise.all(records.map(async record => {
       try {
@@ -86,7 +135,7 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
   if (!/^build-[a-zA-Z0-9-]{8,80}$/.test(buildId)) {
     return res.status(400).json({ success: false, error: 'Invalid build ID' });
   }
-  const owned = listOwnedApps(req.builderId).find(item => item.buildId === buildId);
+  const owned = (await listOwnedApps(req.builderId)).find(item => item.buildId === buildId);
     if (!owned) return res.status(404).json({ success:false, error:'Yeh build is browser se linked nahi hai.' });
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
@@ -180,7 +229,7 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
 // Deletion is scoped to this browser's locally generated builder ID.
 app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
   try {
-    const owned = findOwnedApp(req.builderId, req.params.id);
+    const owned = await findOwnedApp(req.builderId, req.params.id);
     if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is browser ka nahi hai.' });
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
     try {
@@ -191,7 +240,7 @@ app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
     } catch (error) {
       if (error.response?.status !== 404) throw error;
     }
-    appRecords.delete(owned.id);
+    await deleteOwnedApp(req.builderId, owned.id);
     res.json({ success:true });
   } catch (error) {
     console.error('Owned app delete failed:', error.response?.status || error.message);
@@ -368,7 +417,7 @@ async function buildHandler(req, res) {
       }, timeout: 15000 }
     );
     const record = { id: crypto.randomUUID(), ownerId:req.builderId, buildId:payload.buildId, appName, packageName, config:payload, sourceRepoToken, createdAt:new Date().toISOString() };
-    appRecords.set(record.id, record);
+    await saveOwnedApp(record);
     res.status(202).json({ success: true, buildId: payload.buildId, message: 'Build request GitHub Actions ko bhej di gayi hai' });
   } catch (error) {
     if (sourceArchiveKey) buildSources.delete(sourceArchiveKey);
@@ -392,16 +441,26 @@ async function buildHandler(req, res) {
 
 app.post(['/build', '/api/build', '/build-app'], requireBuilderDevice, buildHandler);
 
-app.get('/api/apps', requireBuilderDevice, (req,res) => {
-  const records=listOwnedApps(req.builderId);
-  res.set('Cache-Control','no-store');
-  res.json(records.map(x=>({id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.sourceRepoToken)})));
+app.get('/api/apps', requireBuilderDevice, async (req,res) => {
+  try {
+    const records=await listOwnedApps(req.builderId);
+    res.set('Cache-Control','no-store');
+    res.json(records.map(x=>({id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.sourceRepoToken)})));
+  } catch(error) {
+    console.error('Supabase app list failed:', error.response?.status || error.message);
+    res.status(503).json({success:false,error:'Supabase se saved apps load nahi ho sake. Database setup check karein.'});
+  }
 });
-app.get('/api/apps/:id', requireBuilderDevice, (req,res) => {
-  const x=findOwnedApp(req.builderId,req.params.id);
-  if(!x)return res.status(404).json({success:false,error:'App nahi mila.'});
-  res.set('Cache-Control','no-store');
-  res.json({success:true,app:{id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:x.sourceRepoToken||''});
+app.get('/api/apps/:id', requireBuilderDevice, async (req,res) => {
+  try {
+    const x=await findOwnedApp(req.builderId,req.params.id);
+    if(!x)return res.status(404).json({success:false,error:'App nahi mila.'});
+    res.set('Cache-Control','no-store');
+    res.json({success:true,app:{id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:x.sourceRepoToken||''});
+  } catch(error) {
+    console.error('Supabase app detail failed:', error.response?.status || error.message);
+    res.status(503).json({success:false,error:'Supabase se app details load nahi ho sake.'});
+  }
 });
 // Vercel detects this root Express entry point. Keep the local/Render listener for development.
 if (!process.env.VERCEL) {
