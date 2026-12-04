@@ -189,7 +189,7 @@ jobs:
             rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.github' /tmp/app-source/ www/
             test -s www/index.html
           else
-            printf '<!doctype html><html><head><meta charset="utf-8"></head><body>Loading app…</body></html>' > www/index.html
+            printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:transparent"></body></html>' > www/index.html
           fi
           npx cap add android
 
@@ -552,7 +552,12 @@ jobs:
 
       - name: Build Android APK
         working-directory: generated/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            ./gradlew --no-daemon assembleRelease
+          else
+            ./gradlew --no-daemon assembleDebug
+          fi
 
       - name: Verify built APK manifest
         working-directory: generated/android
@@ -561,6 +566,116 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" && test -f "$APK"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/final-apk-manifest.txt
+          if [ -n "${{ github.event.client_payload.config.splashImageUrl || github.event.client_payload.splashImageUrl }}" ]; then
+            unzip -l "$APK" | grep -E 'res/drawable[^/]*/splash_full\.png
+          python3 - <<'PY'
+          import json, re
+          s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
+          category_lines=[line for line in s.splitlines() if "A: android:appCategory" in line]
+          if not category_lines:
+            raise SystemExit("Built APK verification failed: appCategory missing from packaged manifest")
+          category_value=category_lines[0].rsplit("0x",1)[-1].strip()
+          try:
+            category_number=int(category_value,16)
+          except ValueError:
+            raise SystemExit("Built APK verification failed: could not parse appCategory value: "+category_lines[0])
+          p=json.load(open("../build-options.json",encoding="utf-8"))
+          selected="productivity"
+          category_map={"game":0,"audio":1,"video":2,"image":3,"social":4,"communication":4,"news":5,"maps":6,"productivity":7,"ai":7,"business":7,"education":7,"finance":7,"tools":7,"health":7,"entertainment":2,"lifestyle":7,"shopping":7,"travel":6}
+          expected=category_map.get(selected,7)
+          if category_number != expected:
+            raise SystemExit("Built APK verification failed: packaged appCategory does not match selection. Expected "+str(expected)+", got "+str(category_number))
+          if selected != "game" and "android.intent.category.GAME" in s:
+            raise SystemExit("Built APK verification failed: GAME intent category found for non-game app")
+          # Verify the packaged application flag as well as its category.
+          game_lines=[line for line in s.splitlines() if "android:isGame" in line]
+          if selected != "game":
+            if not game_lines:
+              raise SystemExit("Built APK verification failed: android:isGame missing from packaged manifest")
+            if any(re.search(r"=\s*true\b", line, re.I) for line in game_lines):
+              raise SystemExit("Built APK verification failed: android:isGame=true in a non-game APK")
+          print("Built APK manifest verified: selected category="+selected+"; Android appCategory="+str(category_number)+".")
+          PY
+
+      - name: Build Android App Bundle (optional)
+        if: steps.config.outputs.build_type == 'both'
+        working-directory: generated/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            ./gradlew --no-daemon bundleRelease
+          else
+            ./gradlew --no-daemon bundleDebug
+          fi
+
+      - name: Upload validation APK
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: builder-source-test-apk
+          path: generated/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publish build files
+        if: github.event_name == 'repository_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_NAME: ${{ steps.config.outputs.app_name }}
+          APP_ID: ${{ steps.config.outputs.app_id }}
+          BUILD_ID: ${{ github.event.client_payload.buildId || github.run_number }}
+          BUILD_TYPE: ${{ steps.config.outputs.build_type }}
+        run: |
+          mkdir -p dist
+          cp generated/android/app/build/outputs/apk/release/app-release.apk "dist/${APP_ID##*.}.apk"
+          if [ "$BUILD_TYPE" = "both" ] && [ -f generated/android/app/build/outputs/bundle/release/app-release.aab ]; then
+            cp generated/android/app/build/outputs/bundle/release/app-release.aab dist/app-release.aab
+          fi
+          TAG="capacitor-${BUILD_ID}"
+          python3 - <<'PY'
+          import json, re
+          config=json.load(open("generated/build-options.json",encoding="utf-8"))
+          # Release notes are public: never publish credentials or secret values.
+          blocked=re.compile(r"(token|password|secret|authorization|credential|api.?key)",re.I)
+          safe={k:v for k,v in config.items() if not blocked.search(k)}
+          with open("release-notes.md","w",encoding="utf-8") as f:
+            f.write("Capacitor Android build. APK and AAB are signed with the persistent private Android signing key configured in GitHub Actions secrets.\n\n")
+            f.write("<!-- MY_APP_BUILDER_CONFIG_START -->\n")
+            f.write(json.dumps(safe,ensure_ascii=False,separators=(",",":"))+"\n")
+            f.write("<!-- MY_APP_BUILDER_CONFIG_END -->\n")
+          PY
+          gh release create "$TAG" dist/* --title "$APP_NAME | $APP_ID" --notes-file release-notes.md
+          echo "Build published: $TAG"
+
+      - name: Write build result summary
+        if: always() && github.event_name == 'repository_dispatch'
+        env:
+          APP_NAME: ${{ steps.config.outputs.app_name }}
+          APP_ID: ${{ steps.config.outputs.app_id }}
+          BUILD_ID: ${{ github.event.client_payload.buildId || github.run_number }}
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "## Capacitor Android build"
+            echo ""
+            echo "- App: ${APP_NAME:-Unknown}"
+            echo "- Package: ${APP_ID:-Unknown}"
+            echo "- Build ID: ${BUILD_ID}"
+            echo "- Result: ${RESULT}"
+            if [ "${RESULT}" = "success" ]; then
+              echo "- APK: Published in the GitHub Release."
+            else
+              echo "- Details: Open the failed step in this workflow run to inspect the exact error."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+ >/dev/null || {
+              echo "::error::Uploaded splash image is missing from the packaged APK resources."
+              exit 1
+            }
+            echo "Verified: full-screen uploaded splash image is packaged inside the APK."
+          fi
           python3 - <<'PY'
           import json, re
           s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
