@@ -562,12 +562,20 @@ jobs:
       - name: Verify built APK manifest
         working-directory: generated/android
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"\n          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then APK="app/build/outputs/apk/release/app-release.apk"; fi
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            APK="app/build/outputs/apk/release/app-release.apk"
+          fi
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" && test -f "$APK"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/final-apk-manifest.txt
           if [ -n "${{ github.event.client_payload.config.splashImageUrl || github.event.client_payload.splashImageUrl }}" ]; then
-            unzip -l "$APK" | grep -E 'res/drawable[^/]*/splash_full\.png
+            unzip -l "$APK" | grep -E 'res/drawable[^/]*/splash_full\.png' >/dev/null || {
+              echo "::error::Uploaded splash image is missing from the packaged APK resources."
+              exit 1
+            }
+            echo "Verified: full-screen uploaded splash image is packaged inside the APK."
+          fi
           python3 - <<'PY'
           import json, re
           s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
@@ -670,13 +678,7 @@ jobs:
               echo "- Details: Open the failed step in this workflow run to inspect the exact error."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
- >/dev/null || {
-              echo "::error::Uploaded splash image is missing from the packaged APK resources."
-              exit 1
-            }
-            echo "Verified: full-screen uploaded splash image is packaged inside the APK."
-          fi
-          python3 - <<'PY'
+           python3 - <<'PY'
           import json, re
           s=open("/tmp/final-apk-manifest.txt",encoding="utf-8").read()
           category_lines=[line for line in s.splitlines() if "A: android:appCategory" in line]
