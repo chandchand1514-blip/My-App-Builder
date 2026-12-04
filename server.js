@@ -81,6 +81,7 @@ app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const supabaseConfigured = Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY));
   let supabaseDatabaseConnected = false;
+  let supabaseError = null;
   if (supabaseConfigured) {
     try {
       const db = supabaseConfig();
@@ -89,7 +90,15 @@ app.get('/api/health', async (req, res) => {
       });
       supabaseDatabaseConnected = true;
     } catch (error) {
-      console.error('Supabase health check failed:', error.response?.status || error.message);
+      const body = error.response?.data || {};
+      supabaseError = {
+        status: error.response?.status || null,
+        code: typeof body.code === 'string' ? body.code.slice(0, 40) : null,
+        message: typeof body.message === 'string' ? body.message.slice(0, 240) : String(error.message || 'Connection failed').slice(0, 240),
+        details: typeof body.details === 'string' ? body.details.slice(0, 240) : null,
+        hint: typeof body.hint === 'string' ? body.hint.slice(0, 160) : null
+      };
+      console.error('Supabase health check failed:', JSON.stringify(supabaseError));
     }
   }
   res.json({
@@ -98,6 +107,7 @@ app.get('/api/health', async (req, res) => {
     githubConfigured: Boolean(process.env.GITHUB_REPO && process.env.GITHUB_TOKEN),
     supabaseConfigured,
     supabaseDatabaseConnected,
+    supabaseError,
     anonymousBuilderEnabled: true,
     node: process.version
   });
