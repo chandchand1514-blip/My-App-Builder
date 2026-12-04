@@ -6,6 +6,7 @@ const session = require('express-session');
 const path = require('path');
 const axios = require('axios');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -31,6 +32,46 @@ app.use(passport.session());
 passport.serializeUser((user, done) => done(null, user));
 passport.deserializeUser((user, done) => done(null, user));
 
+const appRecordSchema = new mongoose.Schema({
+  ownerGoogleId: { type: String, required: true, index: true },
+  buildId: { type: String, required: true, unique: true, index: true },
+  appName: { type: String, required: true },
+  packageName: { type: String, required: true },
+  config: { type: mongoose.Schema.Types.Mixed, required: true },
+  encryptedSourceToken: { type: String, default: '' },
+  createdAt: { type: Date, default: Date.now }
+}, { versionKey: false });
+const AppRecord = mongoose.models.AppRecord || mongoose.model('AppRecord', appRecordSchema);
+let mongoConnectPromise = null;
+async function ensureMongo() {
+  if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not configured');
+  if (mongoose.connection.readyState === 1) return;
+  if (!mongoConnectPromise) mongoConnectPromise = mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, maxPoolSize: 5, autoIndex: true }).catch(error => { mongoConnectPromise = null; throw error; });
+  await mongoConnectPromise;
+}
+function tokenKey() {
+  const secret = process.env.MONGODB_ENCRYPTION_KEY || process.env.SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET;
+  if (!secret) throw new Error('A stable encryption secret is required');
+  return crypto.createHash('sha256').update(secret).digest();
+}
+function encryptToken(value) {
+  if (!value) return '';
+  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', tokenKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
+  return [iv.toString('base64'), cipher.getAuthTag().toString('base64'), encrypted.toString('base64')].join('.');
+}
+function decryptToken(value) {
+  if (!value) return '';
+  const [iv, tag, data] = value.split('.');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', tokenKey(), Buffer.from(iv, 'base64'));
+  decipher.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
+}
+function requireGoogleUser(req, res, next) {
+  if (req.isAuthenticated?.() && req.user?.id) return next();
+  return res.status(401).json({ success: false, error: 'Pehle Google account se sign in karein.' });
+}
+
 if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
@@ -45,6 +86,8 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     });
   }));
 }
+
+app.get('/api/me', (req, res) => { res.set('Cache-Control','no-store'); res.json({ authenticated: Boolean(req.isAuthenticated?.() && req.user?.id), user: req.user ? { name:req.user.name, email:req.user.email } : null, mongoConfigured:Boolean(process.env.MONGODB_URI), mongoConnected:mongoose.connection.readyState===1 }); });
 
 app.get('/api/health', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -256,6 +299,7 @@ function validHttps(value) {
 }
 
 async function buildHandler(req, res) {
+  if (!req.isAuthenticated?.() || !req.user?.id) return res.status(401).json({ success:false, error:'Pehle Google account se sign in karein.' });
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const now = Date.now();
   const recent = (buildAttempts.get(ip) || []).filter(t => now - t < 60000);
@@ -375,6 +419,8 @@ async function buildHandler(req, res) {
       config.sourceArchiveUrl = (process.env.BUILDER_PUBLIC_URL || 'https://my-app-builder-82nd.onrender.com') + '/api/build-source/' + sourceArchiveKey;
     }
 
+    await ensureMongo();
+    const encryptedSourceToken = sourceRepoToken ? encryptToken(sourceRepoToken) : '';
     await axios.post(
       `https://api.github.com/repos/${process.env.GITHUB_REPO}/dispatches`,
       { event_type: 'build-app', client_payload: dispatchPayload },
@@ -385,6 +431,7 @@ async function buildHandler(req, res) {
         'User-Agent': 'My-App-Builder'
       }, timeout: 15000 }
     );
+    await AppRecord.create({ ownerGoogleId:req.user.id, buildId:payload.buildId, appName, packageName, config:payload, encryptedSourceToken });
     res.status(202).json({ success: true, buildId: payload.buildId, message: 'Build request GitHub Actions ko bhej di gayi hai' });
   } catch (error) {
     if (sourceArchiveKey) buildSources.delete(sourceArchiveKey);
@@ -408,6 +455,14 @@ async function buildHandler(req, res) {
 
 app.post(['/build', '/api/build', '/build-app'], buildHandler);
 
+app.get('/api/apps', requireGoogleUser, async (req,res) => {
+  try { await ensureMongo(); const records=await AppRecord.find({ownerGoogleId:req.user.id}).sort({createdAt:-1}).limit(100).lean(); res.set('Cache-Control','no-store'); res.json(records.map(x=>({id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.encryptedSourceToken)}))); }
+  catch(error){ console.error('MongoDB app list failed:',error.message); res.status(503).json({success:false,error:'Database abhi available nahi hai.'}); }
+});
+app.get('/api/apps/:id', requireGoogleUser, async (req,res) => {
+  try { await ensureMongo(); const x=await AppRecord.findOne({_id:req.params.id,ownerGoogleId:req.user.id}).lean(); if(!x)return res.status(404).json({success:false,error:'App nahi mila.'}); res.set('Cache-Control','no-store'); res.json({success:true,app:{id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:decryptToken(x.encryptedSourceToken)}); }
+  catch(error){ console.error('MongoDB app detail failed:',error.message); res.status(503).json({success:false,error:'Saved app load nahi ho saka.'}); }
+});
 app.get('/auth/google', (req, res, next) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return res.status(503).send('Google login is not configured for this Builder.');
