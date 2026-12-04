@@ -121,6 +121,59 @@ app.get('/api/health', async (req, res) => {
   });
 });
 
+
+function decodeJwtPart(value) {
+  return Buffer.from(value, 'base64url').toString('utf8');
+}
+async function verifyGitHubActionsOidc(token) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) throw new Error('Invalid OIDC token');
+  const header = JSON.parse(decodeJwtPart(parts[0]));
+  const claims = JSON.parse(decodeJwtPart(parts[1]));
+  if (header.alg !== 'RS256' || !header.kid) throw new Error('Unsupported OIDC token');
+  const now = Math.floor(Date.now() / 1000);
+  if (claims.iss !== 'https://token.actions.githubusercontent.com' ||
+      !(claims.aud === 'my-app-builder-android-signing' ||
+        (Array.isArray(claims.aud) && claims.aud.includes('my-app-builder-android-signing'))) ||
+      !claims.exp || claims.exp < now || (claims.nbf && claims.nbf > now) ||
+      claims.repository !== 'chandchand1514-blip/My-App-Builder' ||
+      claims.ref !== 'refs/heads/main' ||
+      claims.workflow_ref !== 'chandchand1514-blip/My-App-Builder/.github/workflows/build.yml@refs/heads/main') {
+    throw new Error('OIDC claims do not match the trusted Android build workflow');
+  }
+  const keysResponse = await axios.get('https://token.actions.githubusercontent.com/.well-known/jwks', { timeout: 10000 });
+  const jwk = (keysResponse.data.keys || []).find(item => item.kid === header.kid);
+  if (!jwk) throw new Error('GitHub OIDC signing key not found');
+  const publicKey = crypto.createPublicKey({ key: jwk, format: 'jwk' });
+  const valid = crypto.verify(
+    'RSA-SHA256',
+    Buffer.from(parts[0] + '.' + parts[1]),
+    publicKey,
+    Buffer.from(parts[2], 'base64url')
+  );
+  if (!valid) throw new Error('GitHub OIDC signature invalid');
+  return claims;
+}
+app.get('/api/android-signing', async (req, res) => {
+  res.set('Cache-Control', 'no-store, private');
+  try {
+    const auth = String(req.get('Authorization') || '');
+    if (!auth.startsWith('Bearer ')) return res.status(401).json({ success: false, error: 'GitHub Actions identity required' });
+    await verifyGitHubActionsOidc(auth.slice(7));
+    const values = {
+      ANDROID_KEYSTORE_BASE64: process.env.ANDROID_SIGNING_KEYSTORE_BASE64,
+      ANDROID_KEYSTORE_PASSWORD: process.env.ANDROID_SIGNING_STORE_PASSWORD,
+      ANDROID_KEY_ALIAS: process.env.ANDROID_SIGNING_KEY_ALIAS,
+      ANDROID_KEY_PASSWORD: process.env.ANDROID_SIGNING_KEY_PASSWORD
+    };
+    if (Object.values(values).some(value => !value)) return res.status(503).json({ success: false, error: 'Persistent Android signing is not configured on the builder' });
+    res.json({ success: true, signing: values });
+  } catch (error) {
+    console.warn('Android signing credential request rejected:', String(error.message || 'verification failed').slice(0, 160));
+    res.status(403).json({ success: false, error: 'Trusted GitHub Actions identity verification failed' });
+  }
+});
+
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 
