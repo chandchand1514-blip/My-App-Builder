@@ -239,7 +239,7 @@ function getReleaseConfig(body){
   if(!match)return null;
   try{return JSON.parse(match[1].trim())}catch(e){return null}
 }
-function editApp(id){fetch('/api/apps/'+encodeURIComponent(id),{cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Saved app load nahi hua');return d;}).then(d=>{const cfg=d.app.config||{};const map={appName:'appName',packageName:'packageName',appUrl:'appUrl',appCategory:'appCategory',versionName:'versionName',versionCode:'versionCode',orientation:'orientation',buildType:'buildType',callbackUrl:'callbackUrl',appLinkUrl:'appLinkUrl',themeColor:'themeColor',splashColor:'splashColor',splashDuration:'splashDuration',statusBar:'statusBar',sourceRepo:'sourceRepo',sourceBranch:'sourceBranch'};Object.entries(map).forEach(([k,v])=>{if($(v)&&cfg[k]!==undefined){$(v).value=cfg[k];if($(v).tagName==='SELECT')$(v).dispatchEvent(new Event('change',{bubbles:true}));}});checks.forEach(k=>{if($(k))$(k).checked=cfg[k]===true});editAssetUrls={appIconUrl:cfg.appIconUrl||'',splashImageUrl:cfg.splashImageUrl||''};$('sourceRepoToken').value=d.sourceRepoToken||'';if(editAssetUrls.appIconUrl){$('appIconPreview').src=editAssetUrls.appIconUrl;$('appIconPreview').style.display='block'}if(editAssetUrls.splashImageUrl){$('splashImagePreview').src=editAssetUrls.splashImageUrl;$('splashImagePreview').style.display='block'}updateWizardIdentity();showWizardStep(1);$('buildStatus').textContent='Settings edit ho gayi hain. Changes ke saath naya APK banayein'}).catch(e=>$('buildStatus').textContent=e.message)}
+function editApp(id){fetch('/api/apps/'+encodeURIComponent(id),{cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Saved app load nahi hua');return d;}).then(d=>{const cfg=d.app.config||{};const map={appName:'appName',packageName:'packageName',appUrl:'appUrl',appCategory:'appCategory',versionName:'versionName',versionCode:'versionCode',orientation:'orientation',buildType:'buildType',callbackUrl:'callbackUrl',appLinkUrl:'appLinkUrl',themeColor:'themeColor',splashColor:'splashColor',splashDuration:'splashDuration',statusBar:'statusBar',sourceRepo:'sourceRepo',sourceBranch:'sourceBranch'};Object.entries(map).forEach(([k,v])=>{if($(v)&&cfg[k]!==undefined){$(v).value=(k==='versionCode'?String(Math.max(1,Number(cfg[k])||1)+1):cfg[k]);if($(v).tagName==='SELECT')$(v).dispatchEvent(new Event('change',{bubbles:true}));}});checks.forEach(k=>{if($(k))$(k).checked=cfg[k]===true});editAssetUrls={appIconUrl:cfg.appIconUrl||'',splashImageUrl:cfg.splashImageUrl||''};$('sourceRepoToken').value=d.sourceRepoToken||'';if(editAssetUrls.appIconUrl){$('appIconPreview').src=editAssetUrls.appIconUrl;$('appIconPreview').style.display='block'}if(editAssetUrls.splashImageUrl){$('splashImagePreview').src=editAssetUrls.splashImageUrl;$('splashImagePreview').style.display='block'}updateWizardIdentity();showWizardStep(1);$('buildStatus').textContent='Purani settings load ho gayi hain. Version Code agle update ke liye badha diya gaya hai. Changes karke Build karein.'}).catch(e=>$('buildStatus').textContent=e.message)}
 async function refreshAccountState(){
   const status=$('accountStatus'),signIn=$('googleSignIn'),signOut=$('googleSignOut'),gate=$('googleLoginGate');
   try{
@@ -276,9 +276,10 @@ async function fetchApps(){
         :'<span class="app-logo-wrap"><span class="app-logo-fallback">📦</span></span>';
       const asset=(x.assets||[]).find(z=>z.name.toLowerCase().endsWith('.apk'));
       const id=String(x.builderRecordId||x.id||'');
-      return '<div class="app"><button type="button" class="app-main app-open-btn" data-open-id="'+esc(id)+'">'+icon+'<span class="app-title"><b>'+title+'</b><small>'+new Date(x.published_at).toLocaleString()+'</small></span></button><div class="app-actions">'+(asset?'<a target="_blank" rel="noopener" href="'+esc(asset.browser_download_url)+'">⬇ Download APK</a>':'<span class="hint">APK unavailable</span>')+(id?'<button type="button" class="delete-btn" data-delete-id="'+esc(id)+'">Delete</button>':'')+'</div></div>';
+      return '<div class="app"><button type="button" class="app-main app-open-btn" data-open-id="'+esc(id)+'">'+icon+'<span class="app-title"><b>'+title+'</b><small>'+new Date(x.published_at).toLocaleString()+'</small></span></button><div class="app-actions">'+(asset?'<a target="_blank" rel="noopener" href="'+esc(asset.browser_download_url)+'">⬇ Download APK</a>':'<span class="hint">APK unavailable</span>')+(id?'<button type="button" class="edit-btn" data-edit-id="'+esc(id)+'">Edit</button><button type="button" class="delete-btn" data-delete-id="'+esc(id)+'">Delete</button>':'')+'</div></div>';
     }).join(''):'<p class="hint">Abhi koi generated app nahi hai.</p>';
     $('savedAppsList').querySelectorAll('[data-open-id]').forEach(b=>b.addEventListener('click',()=>openAppDetails(b.dataset.openId)));
+    $('savedAppsList').querySelectorAll('[data-edit-id]').forEach(b=>b.addEventListener('click',()=>editApp(b.dataset.editId)));
     $('savedAppsList').querySelectorAll('[data-delete-id]').forEach(b=>b.addEventListener('click',()=>openDeleteModal(b.dataset.deleteId,b)));
     return releases.length;
   }catch(e){$('savedAppsList').textContent='App list abhi load nahi ho saki.';return 0}
@@ -347,6 +348,22 @@ async function buildApp(){
     btn.disabled=false;btn.textContent='Build APK';
   }
 }
+function resetBuilderAfterDownload(){
+  try{localStorage.removeItem(wizardDraftKey);}catch(e){}
+  const form=$('buildForm');form.reset();
+  form.querySelectorAll('input[type="text"],input[type="url"],input[type="number"],input[type="password"]').forEach(el=>{el.value='';});
+  form.querySelectorAll('input[type="checkbox"]').forEach(el=>{el.checked=false;});
+  $('sourceRepoToken').value='';
+  ['appIconPreview','splashImagePreview'].forEach(id=>{const img=$(id);img.removeAttribute('src');img.style.display='none';});
+  $('appIconFile').value='';$('splashImageFile').value='';
+  editAssetUrls={appIconUrl:'',splashImageUrl:''};
+  currentWizardStep=1;showWizardStep(1);
+  $('buildStatus').textContent='Download complete. Naya APK banane ke liye details bharein.';
+}
+$('buildStatus').addEventListener('click',e=>{
+  const link=e.target.closest('a.download-link');
+  if(link&&/Download APK|Download AAB/.test(link.textContent||''))resetBuilderAfterDownload();
+});
 $('submitBtn').addEventListener('click',buildApp);
 $('buildForm').addEventListener('submit',e=>{e.preventDefault();if(currentWizardStep===6)buildApp();});
 const wizardStepNames={1:'App ki pehchan aur website',2:'App icon, splash screen aur rang',3:'Login Callback / Deep Link Settings',4:'Android permissions',5:'Android plugins aur app behaviour',6:'Build & Download'};
@@ -361,7 +378,7 @@ document.querySelectorAll('.wizard-next').forEach(btn=>btn.addEventListener('cli
 document.querySelectorAll('.wizard-back').forEach(btn=>btn.addEventListener('click',()=>showWizardStep(Number(btn.dataset.back))));
 document.querySelectorAll('#buildForm input,#buildForm select').forEach(el=>{el.addEventListener('input',persistWizardDraft);el.addEventListener('change',persistWizardDraft);});
 $('appName').addEventListener('input',updateWizardIdentity);$('appIconFile').addEventListener('change',updateWizardIdentity);
-restoreWizardDraft();showWizardStep(currentWizardStep);
+try{localStorage.removeItem(wizardDraftKey);}catch(e){}currentWizardStep=1;showWizardStep(1);
 const savedBuildId=localStorage.getItem('myAppBuilderLastBuildId');if(savedBuildId)pollBuild(savedBuildId);
 
 </script><script src="https://translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script></body></html>
