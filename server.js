@@ -76,7 +76,7 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   passport.use(new GoogleStrategy({
     clientID: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    callbackURL: process.env.GOOGLE_CALLBACK_URL || 'https://my-app-builder-82nd.onrender.com/auth/google/callback'
+    callbackURL: 'https://my-app-builder-82nd.onrender.com/auth/google/callback'
   }, (accessToken, refreshToken, profile, done) => {
     // Never put Google's access token in a deep link or browser URL.
     done(null, {
@@ -478,12 +478,12 @@ app.get('/auth/google', (req, res, next) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return res.status(503).send('Google login is not configured for this Builder.');
   }
-  passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
+  passport.authenticate('google', { scope: ['profile', 'email'], prompt: 'select_account' })(req, res, next);
 });
 
 app.get('/auth/google/callback', (req, res, next) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return res.redirect('/');
-  passport.authenticate('google', { failureRedirect: '/' })(req, res, () => {
+  passport.authenticate('google', { failureRedirect: '/?login=failed' })(req, res, () => {
     res.redirect('/?login=success');
   });
 });
