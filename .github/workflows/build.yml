@@ -361,7 +361,8 @@ jobs:
                 if style.get("name")=="AppTheme.NoActionBarLaunch":
                   item=next((x for x in style.findall("item") if x.get("name")=="android:background"),None)
                   if item is None: item=ET.SubElement(style,"item",{"name":"android:background"})
-                  if item.text!="@drawable/splash": item.text="@drawable/splash"; changed=True
+                  launch_background="@drawable/splash" if p.get("splashImageUrl") else str(p.get("splashColor","#071a33"))
+                  if item.text!=launch_background: item.text=launch_background; changed=True
               if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
             except ET.ParseError as e:
               raise SystemExit("Could not safely update Android theme "+path+": "+str(e))
@@ -434,12 +435,17 @@ jobs:
             rm -f generated/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
             rm -f generated/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           fi
+          mkdir -p generated/android/app/src/main/res/drawable generated/android/app/src/main/res/drawable-nodpi
           if [ -f /tmp/custom-splash ]; then
-            # Keep a full-resolution drawable for legacy Android and a no-density
-            # resource for Android 12+ splash-screen icon rendering.
-            mkdir -p generated/android/app/src/main/res/drawable generated/android/app/src/main/res/drawable-nodpi
-            convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background '#071a33' -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable/splash.png
-            convert /tmp/custom-splash -auto-orient -thumbnail '432x768>' -background '#071a33' -gravity center -extent 432x768 generated/android/app/src/main/res/drawable-nodpi/splash.png
+            # Use only the splash image explicitly uploaded by the user.
+            SPLASH_BG="$(python3 -c 'import json; print(json.load(open("generated/build-options.json")).get("splashColor", "#071a33"))')"
+            convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background "$SPLASH_BG" -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable/splash.png
+            convert /tmp/custom-splash -auto-orient -thumbnail '432x768>' -background "$SPLASH_BG" -gravity center -extent 432x768 generated/android/app/src/main/res/drawable-nodpi/splash.png
+          else
+            # Android 12+ shows the launcher icon by default; suppress that extra
+            # icon when no custom splash image has been uploaded.
+            convert -size 1x1 xc:none generated/android/app/src/main/res/drawable/splash.png
+            cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
           fi
           # Android 12+ uses the platform SplashScreen API before the Capacitor
           # WebView starts. Point that native launch screen at the uploaded image.
@@ -453,7 +459,7 @@ jobs:
                   continue
                 for name,value in {
                   "android:windowSplashScreenAnimatedIcon":"@drawable/splash",
-                  "android:windowSplashScreenBackground":"#071a33"
+                  "android:windowSplashScreenBackground":str(__import__("json").load(open("generated/build-options.json",encoding="utf-8")).get("splashColor","#071a33"))
                 }.items():
                   item=next((x for x in style.findall("item") if x.get("name")==name),None)
                   if item is None: item=ET.SubElement(style,"item",{"name":name})
