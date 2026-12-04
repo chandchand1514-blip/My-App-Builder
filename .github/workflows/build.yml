@@ -479,40 +479,60 @@ jobs:
           import glob, json, re
           p=json.load(open("generated/build-options.json",encoding="utf-8"))
           files=glob.glob("generated/android/app/src/main/java/**/MainActivity.java",recursive=True)
-          if not files:
-            raise SystemExit("Capacitor MainActivity.java not found")
-          path=files[0]
-          source=open(path,encoding="utf-8").read()
-          if "MY_APP_BUILDER_FULLSCREEN_SPLASH" not in source:
-            class_match=re.search(r"public\\s+class\\s+MainActivity[^\\{]*\\{",source)
-            if not class_match:
-              raise SystemExit("Could not locate Capacitor MainActivity class")
-            code="""
-              // MY_APP_BUILDER_FULLSCREEN_SPLASH
-              // Android 12's system splash is icon-only. Show the selected
-              // image edge-to-edge over the WebView without platform branding.
-              @Override
-              public void onCreate(android.os.Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
+          kotlin_files=glob.glob("generated/android/app/src/main/java/**/MainActivity.kt",recursive=True)
+          if files:
+            path=files[0]
+            source=open(path,encoding="utf-8").read()
+            if "MY_APP_BUILDER_FULLSCREEN_SPLASH" not in source:
+              class_match=re.search(r"public\s+class\s+MainActivity[^\{]*\{",source)
+              if not class_match:
+                raise SystemExit("Could not locate Capacitor Java MainActivity class")
+              code="""
+                // MY_APP_BUILDER_FULLSCREEN_SPLASH
+                @Override
+                public void onCreate(android.os.Bundle savedInstanceState) {
+                    super.onCreate(savedInstanceState);
+                    if (%s) {
+                        final android.view.ViewGroup content = findViewById(android.R.id.content);
+                        final android.widget.ImageView splash = new android.widget.ImageView(this);
+                        splash.setImageResource(R.drawable.splash_full);
+                        splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                        splash.setBackgroundColor(android.graphics.Color.parseColor("%s"));
+                        content.addView(splash, new android.view.ViewGroup.LayoutParams(-1, -1));
+                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                            if (splash.getParent() != null) ((android.view.ViewGroup)splash.getParent()).removeView(splash);
+                        }, %d);
+                    }
+                }
+              """ % (str(bool(p.get("splashImageUrl"))).lower(),str(p.get("splashColor","#071a33")),int(p.get("splashDuration",2500) or 2500))
+              source=source[:class_match.end()]+code+source[class_match.end():]
+              open(path,"w",encoding="utf-8").write(source)
+          elif kotlin_files:
+            path=kotlin_files[0]
+            source=open(path,encoding="utf-8").read()
+            if "MY_APP_BUILDER_FULLSCREEN_SPLASH" not in source:
+              oncreate=re.search(r"override\s+fun\s+onCreate\s*\([^)]*\)\s*\{",source)
+              if not oncreate:
+                raise SystemExit("Could not locate Capacitor Kotlin onCreate method")
+              code="""
+                  // MY_APP_BUILDER_FULLSCREEN_SPLASH
                   if (%s) {
-                      final android.view.ViewGroup content = findViewById(android.R.id.content);
-                      final android.widget.ImageView splash = new android.widget.ImageView(this);
-                      splash.setImageResource(R.drawable.splash_full);
-                      splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-                      splash.setBackgroundColor(android.graphics.Color.parseColor("%s"));
-                      splash.setContentDescription(null);
-                      content.addView(splash, new android.view.ViewGroup.LayoutParams(
-                          android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                          android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-                      new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                          if (splash.getParent() != null) ((android.view.ViewGroup)splash.getParent()).removeView(splash);
-                      }, %d);
+                      val content = findViewById<android.view.ViewGroup>(android.R.id.content)
+                      val splash = android.widget.ImageView(this)
+                      splash.setImageResource(R.drawable.splash_full)
+                      splash.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                      splash.setBackgroundColor(android.graphics.Color.parseColor("%s"))
+                      content.addView(splash, android.view.ViewGroup.LayoutParams(-1, -1))
+                      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                          (splash.parent as? android.view.ViewGroup)?.removeView(splash)
+                      }, %d)
                   }
-              }
-            """ % (str(bool(p.get("splashImageUrl"))).lower(), str(p.get("splashColor","#071a33")), int(p.get("splashDuration",2500) or 2500))
-            source=source[:class_brace+1]+code+source[class_brace+1:]
-            open(path,"w",encoding="utf-8").write(source)
-          print("Installed full-screen splash overlay; uploaded image="+str(bool(p.get("splashImageUrl"))))
+              """ % (str(bool(p.get("splashImageUrl"))).lower(),str(p.get("splashColor","#071a33")),int(p.get("splashDuration",2500) or 2500))
+              source=source[:oncreate.end()]+"\n"+code+source[oncreate.end():]
+              open(path,"w",encoding="utf-8").write(source)
+          else:
+            raise SystemExit("Capacitor MainActivity source not found (Java or Kotlin)")
+          print("Installed native splash overlay; uploaded image="+str(bool(p.get("splashImageUrl"))))
           PY
 
       - name: Configure persistent Android signing
