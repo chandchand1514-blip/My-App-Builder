@@ -120,33 +120,39 @@ app.post('/api/upload-image', async (req, res) => {
   }catch(error){console.error('Builder image upload failed:',error.response?.status||error.message);res.status(502).json({success:false,error:'Image GitHub storage mein save nahi ho saki'});}
 });
 
-app.get('/api/releases', async (req, res) => {
+app.get('/api/releases', requireGoogleUser, async (req, res) => {
   try {
-    if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
-      return res.status(503).json({ error: 'Release service is not configured' });
-    }
-    const response = await axios.get(
-      `https://api.github.com/repos/${process.env.GITHUB_REPO}/releases`,
-      { headers: {
-        Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28'
-      }, timeout: 15000 }
-    );
+    if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ error: 'Release service is not configured' });
+    await ensureMongo();
+    const records = await AppRecord.find({ ownerGoogleId: req.user.id }).sort({ createdAt: -1 }).limit(100).lean();
+    const headers = { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+    const releases = await Promise.all(records.map(async record => {
+      try {
+        const response = await axios.get('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + record.buildId, { headers, timeout: 12000 });
+        return { ...response.data, builderRecordId: String(record._id), body: response.data.body || '' };
+      } catch (error) {
+        if (error.response?.status === 404) return { id: String(record._id), tag_name: 'capacitor-' + record.buildId, name: record.appName + ' | ' + record.packageName, body: '<!-- MY_APP_BUILDER_CONFIG_START -->\\n' + JSON.stringify(record.config) + '\\n<!-- MY_APP_BUILDER_CONFIG_END -->', assets: [], published_at: record.createdAt, builderRecordId: String(record._id), buildPending: true };
+        throw error;
+      }
+    }));
     res.set('Cache-Control', 'no-store');
-    res.json(response.data);
+    res.json(releases);
   } catch (error) {
     console.error('Release list failed:', error.response?.status || error.message);
-    res.status(502).json({ error: 'Failed to fetch build releases' });
+    res.status(503).json({ error: 'Saved apps load nahi ho sake. Database connection check karein.' });
   }
 });
 
-
-app.get('/api/build-status/:buildId', async (req, res) => {
+app.get('/api/build-status/:buildId', requireGoogleUser, async (req, res) => {
   const buildId = String(req.params.buildId || '');
   if (!/^build-[a-zA-Z0-9-]{8,80}$/.test(buildId)) {
     return res.status(400).json({ success: false, error: 'Invalid build ID' });
   }
+  try {
+    await ensureMongo();
+    const owned = await AppRecord.findOne({ ownerGoogleId: req.user.id, buildId }).lean();
+    if (!owned) return res.status(404).json({ success:false, error:'Yeh build aapke Google account se linked nahi hai.' });
+  } catch (dbError) { return res.status(503).json({ success:false, error:'Database abhi available nahi hai.' }); }
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
   }
@@ -236,28 +242,26 @@ app.get('/api/build-status/:buildId', async (req, res) => {
   }
 });
 
-// Temporary public delete endpoint until Google-based admin access is added.
-// Anyone who can access this public builder can currently trigger permanent deletion.
-app.delete('/delete-app/:id', async (req, res) => {
-  const origin = req.get('origin');
-  const expectedOrigin = req.protocol + '://' + req.get('host');
-  if (origin && origin !== expectedOrigin) {
-    return res.status(403).json({ error: 'Cross-site delete request blocked' });
-  }
-  if (!/^\d+$/.test(req.params.id)) return res.status(400).json({ error: 'Invalid release ID' });
+// Deletion is scoped to the signed-in Google account's MongoDB record.
+app.delete('/delete-app/:id', requireGoogleUser, async (req, res) => {
   try {
-    await axios.delete(
-      `https://api.github.com/repos/${process.env.GITHUB_REPO}/releases/${req.params.id}`,
-      { headers: {
-        Authorization: `Bearer ${process.env.GITHUB_TOKEN}`,
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28'
-      }, timeout: 15000 }
-    );
-    res.json({ success: true });
+    await ensureMongo();
+    const owned = await AppRecord.findOne({ _id: req.params.id, ownerGoogleId: req.user.id });
+    if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya aapke account ka nahi hai.' });
+    if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
+    try {
+      await axios.delete('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + owned.buildId, {
+        headers: { Authorization:'Bearer ' + process.env.GITHUB_TOKEN, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28' },
+        timeout:15000
+      });
+    } catch (error) {
+      if (error.response?.status !== 404) throw error;
+    }
+    await AppRecord.deleteOne({ _id: owned._id, ownerGoogleId: req.user.id });
+    res.json({ success:true });
   } catch (error) {
-    console.error('Release delete failed:', error.response?.status || error.message);
-    res.status(502).json({ error: 'Failed to delete build release' });
+    console.error('Owned app delete failed:', error.response?.status || error.message);
+    res.status(503).json({ success:false, error:'App delete nahi ho saka.' });
   }
 });
 
