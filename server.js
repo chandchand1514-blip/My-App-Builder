@@ -3,7 +3,6 @@ const express = require('express');
 const path = require('path');
 const axios = require('axios');
 const crypto = require('crypto');
-const mongoose = require('mongoose');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -11,40 +10,14 @@ app.use(express.json({ limit: '7mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(express.static(__dirname));
 
-const appRecordSchema = new mongoose.Schema({
-  ownerGoogleId: { type: String, required: true, index: true },
-  buildId: { type: String, required: true, unique: true, index: true },
-  appName: { type: String, required: true },
-  packageName: { type: String, required: true },
-  config: { type: mongoose.Schema.Types.Mixed, required: true },
-  encryptedSourceToken: { type: String, default: '' },
-  createdAt: { type: Date, default: Date.now }
-}, { versionKey: false });
-const AppRecord = mongoose.models.AppRecord || mongoose.model('AppRecord', appRecordSchema);
-let mongoConnectPromise = null;
-async function ensureMongo() {
-  if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not configured');
-  if (mongoose.connection.readyState === 1) return;
-  if (!mongoConnectPromise) mongoConnectPromise = mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000, maxPoolSize: 5, autoIndex: true }).catch(error => { mongoConnectPromise = null; throw error; });
-  await mongoConnectPromise;
+// Database-free, process-memory app records. They reset when the Render service restarts.
+const appRecords = new Map();
+function listOwnedApps(ownerId) {
+  return [...appRecords.values()].filter(x => x.ownerId === ownerId).sort((a,b) => new Date(b.createdAt)-new Date(a.createdAt)).slice(0,100);
 }
-function tokenKey() {
-  const secret = process.env.MONGODB_ENCRYPTION_KEY || process.env.SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET;
-  if (!secret) throw new Error('A stable encryption secret is required');
-  return crypto.createHash('sha256').update(secret).digest();
-}
-function encryptToken(value) {
-  if (!value) return '';
-  const iv = crypto.randomBytes(12), cipher = crypto.createCipheriv('aes-256-gcm', tokenKey(), iv);
-  const encrypted = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
-  return [iv.toString('base64'), cipher.getAuthTag().toString('base64'), encrypted.toString('base64')].join('.');
-}
-function decryptToken(value) {
-  if (!value) return '';
-  const [iv, tag, data] = value.split('.');
-  const decipher = crypto.createDecipheriv('aes-256-gcm', tokenKey(), Buffer.from(iv, 'base64'));
-  decipher.setAuthTag(Buffer.from(tag, 'base64'));
-  return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
+function findOwnedApp(ownerId, id) {
+  const item = appRecords.get(id);
+  return item && item.ownerId === ownerId ? item : null;
 }
 function requireBuilderDevice(req, res, next) {
   const id = String(req.get('X-Builder-Id') || '');
@@ -89,15 +62,14 @@ app.post('/api/upload-image', async (req, res) => {
 app.get('/api/releases', requireBuilderDevice, async (req, res) => {
   try {
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ error: 'Release service is not configured' });
-    await ensureMongo();
-    const records = await AppRecord.find({ ownerGoogleId: req.builderId }).sort({ createdAt: -1 }).limit(100).lean();
+    const records = listOwnedApps(req.builderId);
     const headers = { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     const releases = await Promise.all(records.map(async record => {
       try {
         const response = await axios.get('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + record.buildId, { headers, timeout: 12000 });
-        return { ...response.data, builderRecordId: String(record._id), body: response.data.body || '' };
+        return { ...response.data, builderRecordId: record.id, body: response.data.body || '' };
       } catch (error) {
-        if (error.response?.status === 404) return { id: String(record._id), tag_name: 'capacitor-' + record.buildId, name: record.appName + ' | ' + record.packageName, body: '<!-- MY_APP_BUILDER_CONFIG_START -->\n' + JSON.stringify(record.config) + '\n<!-- MY_APP_BUILDER_CONFIG_END -->', assets: [], published_at: record.createdAt, builderRecordId: String(record._id), buildPending: true };
+        if (error.response?.status === 404) return { id: record.id, tag_name: 'capacitor-' + record.buildId, name: record.appName + ' | ' + record.packageName, body: '<!-- MY_APP_BUILDER_CONFIG_START -->\n' + JSON.stringify(record.config) + '\n<!-- MY_APP_BUILDER_CONFIG_END -->', assets: [], published_at: record.createdAt, builderRecordId: record.id, buildPending: true };
         throw error;
       }
     }));
@@ -105,7 +77,7 @@ app.get('/api/releases', requireBuilderDevice, async (req, res) => {
     res.json(releases);
   } catch (error) {
     console.error('Release list failed:', error.response?.status || error.message);
-    res.status(503).json({ error: 'Saved apps load nahi ho sake. Database connection check karein.' });
+    res.status(503).json({ error: 'GitHub se saved apps load nahi ho sake.' });
   }
 });
 
@@ -115,10 +87,8 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
     return res.status(400).json({ success: false, error: 'Invalid build ID' });
   }
   try {
-    await ensureMongo();
-    const owned = await AppRecord.findOne({ ownerGoogleId: req.builderId, buildId }).lean();
+    const owned = listOwnedApps(req.builderId).find(item => item.buildId === buildId);
     if (!owned) return res.status(404).json({ success:false, error:'Yeh build is browser se linked nahi hai.' });
-  } catch (dbError) { return res.status(503).json({ success:false, error:'Database abhi available nahi hai.' }); }
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
   }
@@ -211,8 +181,7 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
 // Deletion is scoped to this browser's locally generated builder ID.
 app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
   try {
-    await ensureMongo();
-    const owned = await AppRecord.findOne({ _id: req.params.id, ownerGoogleId: req.builderId });
+    const owned = findOwnedApp(req.builderId, req.params.id);
     if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is browser ka nahi hai.' });
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
     try {
@@ -223,7 +192,7 @@ app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
     } catch (error) {
       if (error.response?.status !== 404) throw error;
     }
-    await AppRecord.deleteOne({ _id: owned._id, ownerGoogleId: req.builderId });
+    appRecords.delete(owned.id);
     res.json({ success:true });
   } catch (error) {
     console.error('Owned app delete failed:', error.response?.status || error.message);
@@ -389,8 +358,6 @@ async function buildHandler(req, res) {
       config.sourceArchiveUrl = (process.env.BUILDER_PUBLIC_URL || 'https://my-app-builder-82nd.onrender.com') + '/api/build-source/' + sourceArchiveKey;
     }
 
-    await ensureMongo();
-    const encryptedSourceToken = sourceRepoToken ? encryptToken(sourceRepoToken) : '';
     await axios.post(
       `https://api.github.com/repos/${process.env.GITHUB_REPO}/dispatches`,
       { event_type: 'build-app', client_payload: dispatchPayload },
@@ -401,7 +368,8 @@ async function buildHandler(req, res) {
         'User-Agent': 'My-App-Builder'
       }, timeout: 15000 }
     );
-    await AppRecord.create({ ownerGoogleId:req.builderId, buildId:payload.buildId, appName, packageName, config:payload, encryptedSourceToken });
+    const record = { id: crypto.randomUUID(), ownerId:req.builderId, buildId:payload.buildId, appName, packageName, config:payload, sourceRepoToken, createdAt:new Date().toISOString() };
+    appRecords.set(record.id, record);
     res.status(202).json({ success: true, buildId: payload.buildId, message: 'Build request GitHub Actions ko bhej di gayi hai' });
   } catch (error) {
     if (sourceArchiveKey) buildSources.delete(sourceArchiveKey);
@@ -425,13 +393,16 @@ async function buildHandler(req, res) {
 
 app.post(['/build', '/api/build', '/build-app'], requireBuilderDevice, buildHandler);
 
-app.get('/api/apps', requireBuilderDevice, async (req,res) => {
-  try { await ensureMongo(); const records=await AppRecord.find({ownerGoogleId:req.builderId}).sort({createdAt:-1}).limit(100).lean(); res.set('Cache-Control','no-store'); res.json(records.map(x=>({id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.encryptedSourceToken)}))); }
-  catch(error){ console.error('MongoDB app list failed:',error.message); res.status(503).json({success:false,error:'Database abhi available nahi hai.'}); }
+app.get('/api/apps', requireBuilderDevice, (req,res) => {
+  const records=listOwnedApps(req.builderId);
+  res.set('Cache-Control','no-store');
+  res.json(records.map(x=>({id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.sourceRepoToken)})));
 });
-app.get('/api/apps/:id', requireBuilderDevice, async (req,res) => {
-  try { await ensureMongo(); const x=await AppRecord.findOne({_id:req.params.id,ownerGoogleId:req.builderId}).lean(); if(!x)return res.status(404).json({success:false,error:'App nahi mila.'}); res.set('Cache-Control','no-store'); res.json({success:true,app:{id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:decryptToken(x.encryptedSourceToken)}); }
-  catch(error){ console.error('MongoDB app detail failed:',error.message); res.status(503).json({success:false,error:'Saved app load nahi ho saka.'}); }
+app.get('/api/apps/:id', requireBuilderDevice, (req,res) => {
+  const x=findOwnedApp(req.builderId,req.params.id);
+  if(!x)return res.status(404).json({success:false,error:'App nahi mila.'});
+  res.set('Cache-Control','no-store');
+  res.json({success:true,app:{id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:x.sourceRepoToken||''});
 });
 // Vercel detects this root Express entry point. Keep the local/Render listener for development.
 if (!process.env.VERCEL) {
