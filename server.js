@@ -16,7 +16,7 @@ app.use(express.static(__dirname));
 
 app.use(session({
   name: 'myappbuilder.sid',
-  secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  secret: process.env.SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET || crypto.randomBytes(32).toString('hex'),
   resave: false,
   saveUninitialized: false,
   cookie: {
@@ -87,7 +87,7 @@ if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   }));
 }
 
-app.get('/api/me', (req, res) => { res.set('Cache-Control','no-store'); res.json({ authenticated: Boolean(req.isAuthenticated?.() && req.user?.id), user: req.user ? { name:req.user.name, email:req.user.email } : null, mongoConfigured:Boolean(process.env.MONGODB_URI), mongoConnected:mongoose.connection.readyState===1 }); });
+app.get('/api/me', async (req, res) => { let connected=mongoose.connection.readyState===1; if(process.env.MONGODB_URI&&!connected){try{await ensureMongo();connected=true;}catch(error){console.error('MongoDB connection check failed:',error.message);}} res.set('Cache-Control','no-store'); res.json({ authenticated: Boolean(req.isAuthenticated?.() && req.user?.id), user: req.user ? { name:req.user.name, email:req.user.email } : null, mongoConfigured:Boolean(process.env.MONGODB_URI), mongoConnected:connected }); });
 
 app.get('/api/health', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -467,6 +467,13 @@ app.get('/api/apps/:id', requireGoogleUser, async (req,res) => {
   try { await ensureMongo(); const x=await AppRecord.findOne({_id:req.params.id,ownerGoogleId:req.user.id}).lean(); if(!x)return res.status(404).json({success:false,error:'App nahi mila.'}); res.set('Cache-Control','no-store'); res.json({success:true,app:{id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:decryptToken(x.encryptedSourceToken)}); }
   catch(error){ console.error('MongoDB app detail failed:',error.message); res.status(503).json({success:false,error:'Saved app load nahi ho saka.'}); }
 });
+app.get('/auth/logout', (req, res, next) => {
+  req.logout(error => {
+    if (error) return next(error);
+    req.session.destroy(() => res.redirect('/'));
+  });
+});
+
 app.get('/auth/google', (req, res, next) => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
     return res.status(503).send('Google login is not configured for this Builder.');
