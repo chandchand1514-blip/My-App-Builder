@@ -556,7 +556,7 @@ jobs:
           with open(sys.argv[1],"a",encoding="utf-8") as env_file:
             for key,value in values.items():
               print("::add-mask::"+value)
-              env_file.write(key+"="+value+"\\n")
+              env_file.write(key+"="+value+"\n")
           PY
 
       - name: Configure persistent Android signing
