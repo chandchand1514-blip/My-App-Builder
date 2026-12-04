@@ -86,8 +86,7 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
   if (!/^build-[a-zA-Z0-9-]{8,80}$/.test(buildId)) {
     return res.status(400).json({ success: false, error: 'Invalid build ID' });
   }
-  try {
-    const owned = listOwnedApps(req.builderId).find(item => item.buildId === buildId);
+  const owned = listOwnedApps(req.builderId).find(item => item.buildId === buildId);
     if (!owned) return res.status(404).json({ success:false, error:'Yeh build is browser se linked nahi hai.' });
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
