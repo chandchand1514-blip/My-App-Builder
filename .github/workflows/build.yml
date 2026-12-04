@@ -469,6 +469,41 @@ jobs:
               raise SystemExit("Could not configure Android 12 splash resources: "+str(e))
           PY
 
+      - name: Configure persistent Android signing
+        if: github.event_name == 'repository_dispatch'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Persistent signing is not configured. Add the four Android signing secrets in GitHub repository Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/generated/android/app/staffpro-release.jks"
+          test -s "$GITHUB_WORKSPACE/generated/android/app/staffpro-release.jks"
+          cat >> "$GITHUB_WORKSPACE/generated/android/app/build.gradle" <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("staffpro-release.jks")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+              }
+          }
+          GRADLE
+
       - name: Build Android APK
         working-directory: generated/android
         run: ./gradlew --no-daemon assembleDebug
@@ -476,7 +511,7 @@ jobs:
       - name: Verify built APK manifest
         working-directory: generated/android
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/debug/app-debug.apk"\n          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then APK="app/build/outputs/apk/release/app-release.apk"; fi
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$AAPT" && test -f "$APK"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/final-apk-manifest.txt
@@ -512,7 +547,16 @@ jobs:
       - name: Build Android App Bundle (optional)
         if: steps.config.outputs.build_type == 'both'
         working-directory: generated/android
-        run: ./gradlew --no-daemon bundleDebug
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            ./gradlew --no-daemon bundleRelease
+          else
+            ./gradlew --no-daemon bundleDebug
+          fi
 
       - name: Upload validation APK
         if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -532,9 +576,9 @@ jobs:
           BUILD_TYPE: ${{ steps.config.outputs.build_type }}
         run: |
           mkdir -p dist
-          cp generated/android/app/build/outputs/apk/debug/app-debug.apk "dist/${APP_ID##*.}-debug.apk"
-          if [ "$BUILD_TYPE" = "both" ] && [ -f generated/android/app/build/outputs/bundle/debug/app-debug.aab ]; then
-            cp generated/android/app/build/outputs/bundle/debug/app-debug.aab dist/app-debug.aab
+          cp generated/android/app/build/outputs/apk/release/app-release.apk "dist/${APP_ID##*.}.apk"
+          if [ "$BUILD_TYPE" = "both" ] && [ -f generated/android/app/build/outputs/bundle/release/app-release.aab ]; then
+            cp generated/android/app/build/outputs/bundle/debug/app-debug.aab dist/app-release.aab
           fi
           TAG="capacitor-${BUILD_ID}"
           python3 - <<'PY'
@@ -544,7 +588,7 @@ jobs:
           blocked=re.compile(r"(token|password|secret|authorization|credential|api.?key)",re.I)
           safe={k:v for k,v in config.items() if not blocked.search(k)}
           with open("release-notes.md","w",encoding="utf-8") as f:
-            f.write("Capacitor Android build. APK is debug-signed for testing. A Play Store production AAB needs your own protected release signing key.\n\n")
+            f.write("Capacitor Android build. APK and AAB are signed with the persistent private Android signing key configured in GitHub Actions secrets.\n\n")
             f.write("<!-- MY_APP_BUILDER_CONFIG_START -->\n")
             f.write(json.dumps(safe,ensure_ascii=False,separators=(",",":"))+"\n")
             f.write("<!-- MY_APP_BUILDER_CONFIG_END -->\n")
