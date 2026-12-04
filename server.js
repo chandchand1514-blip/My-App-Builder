@@ -77,12 +77,27 @@ function requireBuilderDevice(req, res, next) {
   next();
 }
 
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
   res.set('Cache-Control', 'no-store');
+  const supabaseConfigured = Boolean(process.env.SUPABASE_URL && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY));
+  let supabaseDatabaseConnected = false;
+  if (supabaseConfigured) {
+    try {
+      const db = supabaseConfig();
+      await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
+        headers: db.headers, params: { select: 'id', limit: 1 }, timeout: 8000
+      });
+      supabaseDatabaseConnected = true;
+    } catch (error) {
+      console.error('Supabase health check failed:', error.response?.status || error.message);
+    }
+  }
   res.json({
     ok: true,
     service: 'My App Builder',
     githubConfigured: Boolean(process.env.GITHUB_REPO && process.env.GITHUB_TOKEN),
+    supabaseConfigured,
+    supabaseDatabaseConnected,
     anonymousBuilderEnabled: true,
     node: process.version
   });
