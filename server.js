@@ -131,7 +131,7 @@ app.get('/api/releases', requireGoogleUser, async (req, res) => {
         const response = await axios.get('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + record.buildId, { headers, timeout: 12000 });
         return { ...response.data, builderRecordId: String(record._id), body: response.data.body || '' };
       } catch (error) {
-        if (error.response?.status === 404) return { id: String(record._id), tag_name: 'capacitor-' + record.buildId, name: record.appName + ' | ' + record.packageName, body: '<!-- MY_APP_BUILDER_CONFIG_START -->\\n' + JSON.stringify(record.config) + '\\n<!-- MY_APP_BUILDER_CONFIG_END -->', assets: [], published_at: record.createdAt, builderRecordId: String(record._id), buildPending: true };
+        if (error.response?.status === 404) return { id: String(record._id), tag_name: 'capacitor-' + record.buildId, name: record.appName + ' | ' + record.packageName, body: '<!-- MY_APP_BUILDER_CONFIG_START -->\n' + JSON.stringify(record.config) + '\n<!-- MY_APP_BUILDER_CONFIG_END -->', assets: [], published_at: record.createdAt, builderRecordId: String(record._id), buildPending: true };
         throw error;
       }
     }));
