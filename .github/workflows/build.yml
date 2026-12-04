@@ -449,7 +449,8 @@ jobs:
             # overlay, leaving a clean blank launch frame with no app branding.
             convert -size 1x1 xc:none generated/android/app/src/main/res/drawable/splash.png
             cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
-            rm -f generated/android/app/src/main/res/drawable-nodpi/splash_full.png
+            # Keep a transparent placeholder so MainActivity's resource reference compiles even when no custom image is selected.
+            cp generated/android/app/src/main/res/drawable-nodpi/splash.png generated/android/app/src/main/res/drawable-nodpi/splash_full.png
           fi
           # Android 12+ uses the platform SplashScreen API before the Capacitor
           # WebView starts. Point that native launch screen at the uploaded image.
