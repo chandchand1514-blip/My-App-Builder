@@ -109,14 +109,14 @@ app.get('/api/releases', requireBuilderDevice, async (req, res) => {
   }
 });
 
-app.get('/api/build-status/:buildId', requireGoogleUser, async (req, res) => {
+app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => {
   const buildId = String(req.params.buildId || '');
   if (!/^build-[a-zA-Z0-9-]{8,80}$/.test(buildId)) {
     return res.status(400).json({ success: false, error: 'Invalid build ID' });
   }
   try {
     await ensureMongo();
-    const owned = await AppRecord.findOne({ ownerGoogleId: req.user.id, buildId }).lean();
+    const owned = await AppRecord.findOne({ ownerGoogleId: req.builderId, buildId }).lean();
     if (!owned) return res.status(404).json({ success:false, error:'Yeh build is browser se linked nahi hai.' });
   } catch (dbError) { return res.status(503).json({ success:false, error:'Database abhi available nahi hai.' }); }
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
@@ -209,10 +209,10 @@ app.get('/api/build-status/:buildId', requireGoogleUser, async (req, res) => {
 });
 
 // Deletion is scoped to this browser's locally generated builder ID.
-app.delete('/delete-app/:id', requireGoogleUser, async (req, res) => {
+app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
   try {
     await ensureMongo();
-    const owned = await AppRecord.findOne({ _id: req.params.id, ownerGoogleId: req.user.id });
+    const owned = await AppRecord.findOne({ _id: req.params.id, ownerGoogleId: req.builderId });
     if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is browser ka nahi hai.' });
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
     try {
@@ -223,7 +223,7 @@ app.delete('/delete-app/:id', requireGoogleUser, async (req, res) => {
     } catch (error) {
       if (error.response?.status !== 404) throw error;
     }
-    await AppRecord.deleteOne({ _id: owned._id, ownerGoogleId: req.user.id });
+    await AppRecord.deleteOne({ _id: owned._id, ownerGoogleId: req.builderId });
     res.json({ success:true });
   } catch (error) {
     console.error('Owned app delete failed:', error.response?.status || error.message);
@@ -401,7 +401,7 @@ async function buildHandler(req, res) {
         'User-Agent': 'My-App-Builder'
       }, timeout: 15000 }
     );
-    await AppRecord.create({ ownerGoogleId:req.user.id, buildId:payload.buildId, appName, packageName, config:payload, encryptedSourceToken });
+    await AppRecord.create({ ownerGoogleId:req.builderId, buildId:payload.buildId, appName, packageName, config:payload, encryptedSourceToken });
     res.status(202).json({ success: true, buildId: payload.buildId, message: 'Build request GitHub Actions ko bhej di gayi hai' });
   } catch (error) {
     if (sourceArchiveKey) buildSources.delete(sourceArchiveKey);
@@ -425,12 +425,12 @@ async function buildHandler(req, res) {
 
 app.post(['/build', '/api/build', '/build-app'], buildHandler);
 
-app.get('/api/apps', requireGoogleUser, async (req,res) => {
-  try { await ensureMongo(); const records=await AppRecord.find({ownerGoogleId:req.user.id}).sort({createdAt:-1}).limit(100).lean(); res.set('Cache-Control','no-store'); res.json(records.map(x=>({id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.encryptedSourceToken)}))); }
+app.get('/api/apps', requireBuilderDevice, async (req,res) => {
+  try { await ensureMongo(); const records=await AppRecord.find({ownerGoogleId:req.builderId}).sort({createdAt:-1}).limit(100).lean(); res.set('Cache-Control','no-store'); res.json(records.map(x=>({id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.encryptedSourceToken)}))); }
   catch(error){ console.error('MongoDB app list failed:',error.message); res.status(503).json({success:false,error:'Database abhi available nahi hai.'}); }
 });
-app.get('/api/apps/:id', requireGoogleUser, async (req,res) => {
-  try { await ensureMongo(); const x=await AppRecord.findOne({_id:req.params.id,ownerGoogleId:req.user.id}).lean(); if(!x)return res.status(404).json({success:false,error:'App nahi mila.'}); res.set('Cache-Control','no-store'); res.json({success:true,app:{id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:decryptToken(x.encryptedSourceToken)}); }
+app.get('/api/apps/:id', requireBuilderDevice, async (req,res) => {
+  try { await ensureMongo(); const x=await AppRecord.findOne({_id:req.params.id,ownerGoogleId:req.builderId}).lean(); if(!x)return res.status(404).json({success:false,error:'App nahi mila.'}); res.set('Cache-Control','no-store'); res.json({success:true,app:{id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:decryptToken(x.encryptedSourceToken)}); }
   catch(error){ console.error('MongoDB app detail failed:',error.message); res.status(503).json({success:false,error:'Saved app load nahi ho saka.'}); }
 });
 // Vercel detects this root Express entry point. Keep the local/Render listener for development.
