@@ -13,10 +13,18 @@ app.use(express.static(__dirname));
 // Persistent app records in Supabase. The secret key stays server-side.
 const SUPABASE_TABLE = 'app_builder_apps';
 function supabaseConfig() {
-  let url = String(process.env.SUPABASE_URL || '');
-  while (url.endsWith('/')) url = url.slice(0, -1);
+  const rawUrl = String(process.env.SUPABASE_URL || '').trim();
   const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error('Supabase is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY in Render.');
+  if (!rawUrl || !key) throw new Error('Supabase is not configured. Set SUPABASE_URL and SUPABASE_SECRET_KEY in Render.');
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { throw new Error('SUPABASE_URL must be a valid Supabase project URL.'); }
+  if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') throw new Error('SUPABASE_URL must use HTTPS.');
+  // Accept either the project root or a mistakenly pasted /rest/v1 endpoint.
+  parsed.pathname = parsed.pathname.replace(/\\/+$/, '').replace(/\\/rest\\/v1$/i, '');
+  if (parsed.pathname === '/') parsed.pathname = '';
+  parsed.search = '';
+  parsed.hash = '';
+  const url = parsed.origin + parsed.pathname;
   return { url, key, headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' } };
 }
 function encryptStoredToken(value) {
