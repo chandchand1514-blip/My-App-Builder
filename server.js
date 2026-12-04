@@ -20,7 +20,7 @@ function supabaseConfig() {
   try { parsed = new URL(rawUrl); } catch { throw new Error('SUPABASE_URL must be a valid Supabase project URL.'); }
   if (parsed.protocol !== 'https:' && parsed.hostname !== 'localhost') throw new Error('SUPABASE_URL must use HTTPS.');
   // Accept either the project root or a mistakenly pasted /rest/v1 endpoint.
-  parsed.pathname = parsed.pathname.replace(/\\/+$/, '').replace(/\\/rest\\/v1$/i, '');
+  parsed.pathname = parsed.pathname.replace(/\/+$/, '').replace(/\/rest\/v1$/i, '');
   if (parsed.pathname === '/') parsed.pathname = '';
   parsed.search = '';
   parsed.hash = '';
