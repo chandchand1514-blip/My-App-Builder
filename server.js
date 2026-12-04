@@ -423,7 +423,7 @@ async function buildHandler(req, res) {
   }
 }
 
-app.post(['/build', '/api/build', '/build-app'], buildHandler);
+app.post(['/build', '/api/build', '/build-app'], requireBuilderDevice, buildHandler);
 
 app.get('/api/apps', requireBuilderDevice, async (req,res) => {
   try { await ensureMongo(); const records=await AppRecord.find({ownerGoogleId:req.builderId}).sort({createdAt:-1}).limit(100).lean(); res.set('Cache-Control','no-store'); res.json(records.map(x=>({id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.encryptedSourceToken)}))); }
