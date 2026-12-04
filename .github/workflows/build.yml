@@ -476,7 +476,7 @@ jobs:
       - name: Add full-screen image splash without platform text
         run: |
           python3 - <<'PY'
-          import glob, json, os, re
+          import glob, json, re
           p=json.load(open("generated/build-options.json",encoding="utf-8"))
           files=glob.glob("generated/android/app/src/main/java/**/MainActivity.java",recursive=True)
           if not files:
@@ -484,35 +484,33 @@ jobs:
           path=files[0]
           source=open(path,encoding="utf-8").read()
           if "MY_APP_BUILDER_FULLSCREEN_SPLASH" not in source:
-            insert="""
-          // MY_APP_BUILDER_FULLSCREEN_SPLASH
-          // The Android 12 system splash is icon-only. Draw the selected user
-          // image over the WebView as a true edge-to-edge launch frame.
-          private android.os.Handler builderSplashHandler;
-          @Override
-          public void onCreate(android.os.Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
-              if (%s) {
-                  final android.view.ViewGroup content = findViewById(android.R.id.content);
-                  final android.widget.ImageView splash = new android.widget.ImageView(this);
-                  splash.setImageResource(R.drawable.splash_full);
-                  splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-                  splash.setBackgroundColor(android.graphics.Color.parseColor("%s"));
-                  splash.setContentDescription(null);
-                  content.addView(splash, new android.view.ViewGroup.LayoutParams(
-                      android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                      android.view.ViewGroup.LayoutParams.MATCH_PARENT));
-                  builderSplashHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-                  builderSplashHandler.postDelayed(() -> {
-                      if (splash.getParent() != null) ((android.view.ViewGroup)splash.getParent()).removeView(splash);
-                  }, %d);
+            class_match=re.search(r"public\\s+class\\s+MainActivity[^\\{]*\\{",source)
+            if not class_match:
+              raise SystemExit("Could not locate Capacitor MainActivity class")
+            code="""
+              // MY_APP_BUILDER_FULLSCREEN_SPLASH
+              // Android 12's system splash is icon-only. Show the selected
+              // image edge-to-edge over the WebView without platform branding.
+              @Override
+              public void onCreate(android.os.Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  if (%s) {
+                      final android.view.ViewGroup content = findViewById(android.R.id.content);
+                      final android.widget.ImageView splash = new android.widget.ImageView(this);
+                      splash.setImageResource(R.drawable.splash_full);
+                      splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                      splash.setBackgroundColor(android.graphics.Color.parseColor("%s"));
+                      splash.setContentDescription(null);
+                      content.addView(splash, new android.view.ViewGroup.LayoutParams(
+                          android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                          android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                      new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                          if (splash.getParent() != null) ((android.view.ViewGroup)splash.getParent()).removeView(splash);
+                      }, %d);
+                  }
               }
-          }
-          """ % (str(bool(p.get("splashImageUrl"))).lower(), str(p.get("splashColor","#071a33")), int(p.get("splashDuration",2500) or 2500))
-            # Insert imports after package declaration; use fully-qualified types for all new symbols.
-            m=re.search(r"^package [^;]+;\\s*",source,re.M)
-            if not m: raise SystemExit("Could not locate MainActivity package declaration")
-            source=source[:m.end()]+insert+source[m.end():]
+            """ % (str(bool(p.get("splashImageUrl"))).lower(), str(p.get("splashColor","#071a33")), int(p.get("splashDuration",2500) or 2500))
+            source=source[:class_match.end()]+code+source[class_match.end():]
             open(path,"w",encoding="utf-8").write(source)
           print("Installed full-screen splash overlay; uploaded image="+str(bool(p.get("splashImageUrl"))))
           PY
