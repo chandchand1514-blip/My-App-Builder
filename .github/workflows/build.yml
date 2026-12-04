@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 concurrency:
   group: app-build-${{ github.event.client_payload.buildId || github.run_id }}
@@ -536,27 +537,45 @@ jobs:
           print("Installed native splash overlay; uploaded image="+str(bool(p.get("splashImageUrl"))))
           PY
 
+      - name: Retrieve persistent Android signing key securely
+        if: github.event_name == 'repository_dispatch'
+        run: |
+          set -euo pipefail
+          OIDC_TOKEN="$(curl --fail --silent --show-error -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=my-app-builder-android-signing" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          SIGNING_JSON="$(curl --fail --silent --show-error -H "Authorization: Bearer $OIDC_TOKEN" https://my-app-builder-82nd.onrender.com/api/android-signing)"
+          export SIGNING_JSON
+          python3 - "$GITHUB_ENV" <<'PY'
+          import json, os, sys
+          data=json.loads(os.environ["SIGNING_JSON"])
+          if not data.get("success") or not isinstance(data.get("signing"),dict):
+              raise SystemExit("Secure signing credential handoff failed")
+          values=data["signing"]
+          required={"ANDROID_KEYSTORE_BASE64","ANDROID_KEYSTORE_PASSWORD","ANDROID_KEY_ALIAS","ANDROID_KEY_PASSWORD"}
+          if set(values) != required or any(not isinstance(values[k],str) or not values[k] for k in required):
+              raise SystemExit("Secure signing response is incomplete")
+          with open(sys.argv[1],"a",encoding="utf-8") as env_file:
+            for key,value in values.items():
+              print("::add-mask::"+value)
+              env_file.write(key+"="+value+"\\n")
+          PY
+
       - name: Configure persistent Android signing
         if: github.event_name == 'repository_dispatch'
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "::error::Persistent signing is not configured. Add the four Android signing secrets in GitHub repository Settings > Secrets and variables > Actions."
+            echo "::error::Persistent Android signing key could not be retrieved securely from the builder."
             exit 1
           fi
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/generated/android/app/staffpro-release.jks"
-          test -s "$GITHUB_WORKSPACE/generated/android/app/staffpro-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$GITHUB_WORKSPACE/generated/android/app/staffpro-release.p12"
+          test -s "$GITHUB_WORKSPACE/generated/android/app/staffpro-release.p12"
           cat >> "$GITHUB_WORKSPACE/generated/android/app/build.gradle" <<'GRADLE'
 
           android {
               signingConfigs {
                   release {
-                      storeFile file("staffpro-release.jks")
+                      storeFile file("staffpro-release.p12")
+                      storeType "PKCS12"
                       storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
                       keyAlias System.getenv("ANDROID_KEY_ALIAS")
                       keyPassword System.getenv("ANDROID_KEY_PASSWORD")
@@ -629,10 +648,6 @@ jobs:
       - name: Build Android App Bundle (optional)
         if: steps.config.outputs.build_type == 'both'
         working-directory: generated/android
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
             ./gradlew --no-daemon bundleRelease
