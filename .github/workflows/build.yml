@@ -610,11 +610,14 @@ jobs:
           test -n "$AAPT" && test -f "$APK"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml > /tmp/final-apk-manifest.txt
           if [ -n "${{ github.event.client_payload.config.splashImageUrl || github.event.client_payload.splashImageUrl }}" ]; then
-            unzip -l "$APK" | grep -E 'res/drawable[^/]*/splash_full\.png' >/dev/null || {
-              echo "::error::Uploaded splash image is missing from the packaged APK resources."
+            # Android resource crunching may store source PNG assets with a
+            # different packaged extension/path. Verify the compiled resource
+            # table instead of assuming a literal ZIP filename.
+            "$AAPT" dump resources "$APK" | grep -q 'splash_full' || {
+              echo "::error::Uploaded splash image resource is missing from the compiled APK resource table."
               exit 1
             }
-            echo "Verified: full-screen uploaded splash image is packaged inside the APK."
+            echo "Verified: full-screen uploaded splash image resource is packaged inside the APK."
           fi
           python3 - <<'PY'
           import json, re
