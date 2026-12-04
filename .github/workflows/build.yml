@@ -437,15 +437,19 @@ jobs:
           fi
           mkdir -p generated/android/app/src/main/res/drawable generated/android/app/src/main/res/drawable-nodpi
           if [ -f /tmp/custom-splash ]; then
-            # Use only the splash image explicitly uploaded by the user.
+            # Keep a full-resolution, full-screen image resource in the APK.
+            # Android 12's system splash only supports a centered icon, so the
+            # actual full-frame image is shown by the native Activity overlay below.
             SPLASH_BG="$(python3 -c 'import json; print(json.load(open("generated/build-options.json")).get("splashColor", "#071a33"))')"
-            convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background "$SPLASH_BG" -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable/splash.png
-            convert /tmp/custom-splash -auto-orient -thumbnail '432x768>' -background "$SPLASH_BG" -gravity center -extent 432x768 generated/android/app/src/main/res/drawable-nodpi/splash.png
-          else
-            # Android 12+ shows the launcher icon by default; suppress that extra
-            # icon when no custom splash image has been uploaded.
+            convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background "$SPLASH_BG" -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable-nodpi/splash_full.png
             convert -size 1x1 xc:none generated/android/app/src/main/res/drawable/splash.png
             cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
+          else
+            # No uploaded splash: use a transparent system splash icon and no
+            # overlay, leaving a clean blank launch frame with no app branding.
+            convert -size 1x1 xc:none generated/android/app/src/main/res/drawable/splash.png
+            cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
+            rm -f generated/android/app/src/main/res/drawable-nodpi/splash_full.png
           fi
           # Android 12+ uses the platform SplashScreen API before the Capacitor
           # WebView starts. Point that native launch screen at the uploaded image.
@@ -467,6 +471,50 @@ jobs:
               if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
             except ET.ParseError as e:
               raise SystemExit("Could not configure Android 12 splash resources: "+str(e))
+          PY
+
+      - name: Add full-screen image splash without platform text
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, re
+          p=json.load(open("generated/build-options.json",encoding="utf-8"))
+          files=glob.glob("generated/android/app/src/main/java/**/MainActivity.java",recursive=True)
+          if not files:
+            raise SystemExit("Capacitor MainActivity.java not found")
+          path=files[0]
+          source=open(path,encoding="utf-8").read()
+          if "MY_APP_BUILDER_FULLSCREEN_SPLASH" not in source:
+            insert="""
+          // MY_APP_BUILDER_FULLSCREEN_SPLASH
+          // The Android 12 system splash is icon-only. Draw the selected user
+          // image over the WebView as a true edge-to-edge launch frame.
+          private android.os.Handler builderSplashHandler;
+          @Override
+          public void onCreate(android.os.Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              if (%s) {
+                  final android.view.ViewGroup content = findViewById(android.R.id.content);
+                  final android.widget.ImageView splash = new android.widget.ImageView(this);
+                  splash.setImageResource(R.drawable.splash_full);
+                  splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                  splash.setBackgroundColor(android.graphics.Color.parseColor("%s"));
+                  splash.setContentDescription(null);
+                  content.addView(splash, new android.view.ViewGroup.LayoutParams(
+                      android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                      android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+                  builderSplashHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+                  builderSplashHandler.postDelayed(() -> {
+                      if (splash.getParent() != null) ((android.view.ViewGroup)splash.getParent()).removeView(splash);
+                  }, %d);
+              }
+          }
+          """ % (str(bool(p.get("splashImageUrl"))).lower(), str(p.get("splashColor","#071a33")), int(p.get("splashDuration",2500) or 2500))
+            # Insert imports after package declaration; use fully-qualified types for all new symbols.
+            m=re.search(r"^package [^;]+;\\s*",source,re.M)
+            if not m: raise SystemExit("Could not locate MainActivity package declaration")
+            source=source[:m.end()]+insert+source[m.end():]
+            open(path,"w",encoding="utf-8").write(source)
+          print("Installed full-screen splash overlay; uploaded image="+str(bool(p.get("splashImageUrl"))))
           PY
 
       - name: Configure persistent Android signing
