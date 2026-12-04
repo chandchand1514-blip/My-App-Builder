@@ -1,8 +1,5 @@
 require('dotenv').config();
 const express = require('express');
-const passport = require('passport');
-const GoogleStrategy = require('passport-google-oauth20').Strategy;
-const session = require('express-session');
 const path = require('path');
 const axios = require('axios');
 const crypto = require('crypto');
@@ -13,24 +10,6 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '7mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(express.static(__dirname));
-
-app.use(session({
-  name: 'myappbuilder.sid',
-  secret: process.env.SESSION_SECRET || process.env.GOOGLE_CLIENT_SECRET || crypto.randomBytes(32).toString('hex'),
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    maxAge: 8 * 60 * 60 * 1000
-  }
-}));
-
-app.use(passport.initialize());
-app.use(passport.session());
-passport.serializeUser((user, done) => done(null, user));
-passport.deserializeUser((user, done) => done(null, user));
 
 const appRecordSchema = new mongoose.Schema({
   ownerGoogleId: { type: String, required: true, index: true },
@@ -67,27 +46,14 @@ function decryptToken(value) {
   decipher.setAuthTag(Buffer.from(tag, 'base64'));
   return Buffer.concat([decipher.update(Buffer.from(data, 'base64')), decipher.final()]).toString('utf8');
 }
-function requireGoogleUser(req, res, next) {
-  if (req.isAuthenticated?.() && req.user?.id) return next();
-  return res.status(401).json({ success: false, error: 'Pehle Google account se sign in karein.' });
+function requireBuilderDevice(req, res, next) {
+  const id = String(req.get('X-Builder-Id') || '');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return res.status(400).json({ success: false, error: 'Browser ID missing. Page refresh karke dobara try karein.' });
+  }
+  req.builderId = id;
+  next();
 }
-
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-  passport.use(new GoogleStrategy({
-    clientID: process.env.GOOGLE_CLIENT_ID,
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-    callbackURL: 'https://my-app-builder-82nd.onrender.com/auth/google/callback'
-  }, (accessToken, refreshToken, profile, done) => {
-    // Never put Google's access token in a deep link or browser URL.
-    done(null, {
-      id: profile.id,
-      name: profile.displayName || '',
-      email: profile.emails?.[0]?.value || ''
-    });
-  }));
-}
-
-app.get('/api/me', async (req, res) => { let connected=mongoose.connection.readyState===1; if(process.env.MONGODB_URI&&!connected){try{await ensureMongo();connected=true;}catch(error){console.error('MongoDB connection check failed:',error.message);}} res.set('Cache-Control','no-store'); res.json({ authenticated: Boolean(req.isAuthenticated?.() && req.user?.id), user: req.user ? { name:req.user.name, email:req.user.email } : null, mongoConfigured:Boolean(process.env.MONGODB_URI), mongoConnected:connected }); });
 
 app.get('/api/health', (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -95,7 +61,7 @@ app.get('/api/health', (req, res) => {
     ok: true,
     service: 'My App Builder',
     githubConfigured: Boolean(process.env.GITHUB_REPO && process.env.GITHUB_TOKEN),
-    googleLoginConfigured: Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    anonymousBuilderEnabled: true,
     node: process.version
   });
 });
@@ -120,11 +86,11 @@ app.post('/api/upload-image', async (req, res) => {
   }catch(error){console.error('Builder image upload failed:',error.response?.status||error.message);res.status(502).json({success:false,error:'Image GitHub storage mein save nahi ho saki'});}
 });
 
-app.get('/api/releases', requireGoogleUser, async (req, res) => {
+app.get('/api/releases', requireBuilderDevice, async (req, res) => {
   try {
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ error: 'Release service is not configured' });
     await ensureMongo();
-    const records = await AppRecord.find({ ownerGoogleId: req.user.id }).sort({ createdAt: -1 }).limit(100).lean();
+    const records = await AppRecord.find({ ownerGoogleId: req.builderId }).sort({ createdAt: -1 }).limit(100).lean();
     const headers = { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     const releases = await Promise.all(records.map(async record => {
       try {
@@ -151,7 +117,7 @@ app.get('/api/build-status/:buildId', requireGoogleUser, async (req, res) => {
   try {
     await ensureMongo();
     const owned = await AppRecord.findOne({ ownerGoogleId: req.user.id, buildId }).lean();
-    if (!owned) return res.status(404).json({ success:false, error:'Yeh build aapke Google account se linked nahi hai.' });
+    if (!owned) return res.status(404).json({ success:false, error:'Yeh build is browser se linked nahi hai.' });
   } catch (dbError) { return res.status(503).json({ success:false, error:'Database abhi available nahi hai.' }); }
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
@@ -242,12 +208,12 @@ app.get('/api/build-status/:buildId', requireGoogleUser, async (req, res) => {
   }
 });
 
-// Deletion is scoped to the signed-in Google account's MongoDB record.
+// Deletion is scoped to this browser's locally generated builder ID.
 app.delete('/delete-app/:id', requireGoogleUser, async (req, res) => {
   try {
     await ensureMongo();
     const owned = await AppRecord.findOne({ _id: req.params.id, ownerGoogleId: req.user.id });
-    if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya aapke account ka nahi hai.' });
+    if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is browser ka nahi hai.' });
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
     try {
       await axios.delete('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + owned.buildId, {
@@ -303,7 +269,7 @@ function validHttps(value) {
 }
 
 async function buildHandler(req, res) {
-  if (!req.isAuthenticated?.() || !req.user?.id) return res.status(401).json({ success:false, error:'Pehle Google account se sign in karein.' });
+  if (!req.builderId) return res.status(400).json({ success:false, error:'Browser ID missing.' });
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const now = Date.now();
   const recent = (buildAttempts.get(ip) || []).filter(t => now - t < 60000);
@@ -467,27 +433,6 @@ app.get('/api/apps/:id', requireGoogleUser, async (req,res) => {
   try { await ensureMongo(); const x=await AppRecord.findOne({_id:req.params.id,ownerGoogleId:req.user.id}).lean(); if(!x)return res.status(404).json({success:false,error:'App nahi mila.'}); res.set('Cache-Control','no-store'); res.json({success:true,app:{id:String(x._id),buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:decryptToken(x.encryptedSourceToken)}); }
   catch(error){ console.error('MongoDB app detail failed:',error.message); res.status(503).json({success:false,error:'Saved app load nahi ho saka.'}); }
 });
-app.get('/auth/logout', (req, res, next) => {
-  req.logout(error => {
-    if (error) return next(error);
-    req.session.destroy(() => res.redirect('/'));
-  });
-});
-
-app.get('/auth/google', (req, res, next) => {
-  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
-    return res.status(503).send('Google login is not configured for this Builder.');
-  }
-  passport.authenticate('google', { scope: ['profile', 'email'], prompt: 'select_account' })(req, res, next);
-});
-
-app.get('/auth/google/callback', (req, res, next) => {
-  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return res.redirect('/');
-  passport.authenticate('google', { failureRedirect: '/?login=failed' })(req, res, () => {
-    res.redirect('/?login=success');
-  });
-});
-
 // Vercel detects this root Express entry point. Keep the local/Render listener for development.
 if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 3000;
