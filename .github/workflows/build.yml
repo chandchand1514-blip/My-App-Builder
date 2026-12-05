@@ -230,11 +230,15 @@ jobs:
           page=Path("www/index.html")
           html=page.read_text(encoding="utf-8")
           marker="</body>"
-          if marker not in html:
-            raise SystemExit("Source index.html is missing </body>; cannot install Android PDF bridge")
+          # The app may contain the literal </body> inside JavaScript strings
+          # (for example, an in-app PDF preview document). Insert only before
+          # the final real HTML closing tag, never inside a script string.
+          closing=html.rfind(marker)
+          if closing < 0:
+            raise SystemExit("Source index.html is missing its final </body>; cannot install Android PDF bridge")
           tag='<script type="module" src="./staffpro-native-pdf.js"></script>'
           if tag not in html:
-            html=html.replace(marker,tag+marker,1)
+            html=html[:closing] + tag + html[closing:]
             page.write_text(html,encoding="utf-8")
           PY
           fi
