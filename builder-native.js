@@ -79,9 +79,11 @@ const native = {
     selection: () => Haptics.selectionChanged()
   },
   bluetooth: {
-    initialize: (options = {}) => BleClient.initialize(options),
+    initialize: (options = {}) => BleClient.initialize({ androidNeverForLocation: true, ...options }),
     isEnabled: () => BleClient.isEnabled(),
-    enable: () => BleClient.enable(),
+    enable: () => BleClient.requestEnable(),
+    disable: () => BleClient.disable(),
+    onEnabledChange: (callback) => BleClient.startEnabledNotifications(callback),
     requestDevice: (options = {}) => BleClient.requestDevice(options),
     scan: (options, callback) => BleClient.requestLEScan(options || {}, callback),
     stopScan: () => BleClient.stopLEScan(),
