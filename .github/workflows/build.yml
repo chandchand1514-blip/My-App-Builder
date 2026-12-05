@@ -132,7 +132,7 @@ jobs:
             "webDir":"www",
             "plugins":{
               "SplashScreen":{
-                "launchShowDuration":int(p.get("splashDuration",2500) or 2500),
+                "launchShowDuration":0,
                 "launchAutoHide":True,
                 "backgroundColor":clean(p.get("splashColor"),"#071a33",7),
                 "showSpinner":False,
