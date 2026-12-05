@@ -115,12 +115,19 @@ jobs:
           # PDF save/share must work inside Android WebView without opening Chrome.
           for required_plugin in ["@capacitor/filesystem@6","@capacitor/share@6"]:
             if required_plugin not in selected: selected.append(required_plugin)
-          # These native plugins back controls that are always available in the Builder.
-          for required_plugin in ["@capacitor/splash-screen@6","@capacitor/status-bar@6"]:
+          # Bundle the real native bridge dependencies in every generated APK.
+          # The selected permission/plugin switches still control Android manifest
+          # permissions; the bridge exposes callable APIs to the wrapped website.
+          required_plugins=[
+            "@capacitor/camera@6","@capacitor/geolocation@6","@capacitor/filesystem@6",
+            "@capacitor/share@6","@capacitor/device@6","@capacitor/network@6",
+            "@capacitor/preferences@6","@capacitor/browser@6",
+            "@capacitor/local-notifications@6","@capacitor/status-bar@6",
+            "@capacitor/splash-screen@6","@capacitor/haptics@6","@capacitor/app@6",
+            "@capacitor-community/bluetooth-le@6"
+          ]
+          for required_plugin in required_plugins:
             if required_plugin not in selected: selected.append(required_plugin)
-          if p.get("callbackUrl") or p.get("appLinkUrl"):
-            if "@capacitor/app@6" not in selected:
-              selected.append("@capacitor/app@6")
           # A custom-scheme OAuth callback needs Android Custom Tabs plus App URL events.
           callback_scheme=p.get("callbackUrl","").split(":",1)[0].lower()
           if callback_scheme and callback_scheme not in ("http","https") and "@capacitor/browser@6" not in selected:
@@ -241,6 +248,22 @@ jobs:
           import subprocess
           subprocess.run(["npx","--yes","esbuild","www/staffpro-native-pdf.js","--bundle","--format=esm","--outfile=www/staffpro-native-pdf.bundle.js"],check=True)
           tag='<script type="module" src="./staffpro-native-pdf.bundle.js"></script>'
+          if tag not in html:
+            html=html[:closing] + tag + html[closing:]
+            page.write_text(html,encoding="utf-8")
+          PY
+            # Bundle the Builder's native feature API. The wrapped website can
+            # call window.BuilderNative.camera/location/files/share/etc.
+            cp ../builder-native.js www/builder-native.js
+            npx --yes esbuild www/builder-native.js --bundle --format=esm --outfile=www/builder-native.bundle.js
+            python3 - <<'PY'
+          from pathlib import Path
+          page=Path("www/index.html")
+          html=page.read_text(encoding="utf-8")
+          tag='<script type="module" src="./builder-native.bundle.js"></script>'
+          closing=html.rfind("</body>")
+          if closing < 0:
+            raise SystemExit("Source index.html is missing its final </body>; cannot install native feature bridge")
           if tag not in html:
             html=html[:closing] + tag + html[closing:]
             page.write_text(html,encoding="utf-8")
