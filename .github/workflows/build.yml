@@ -565,6 +565,11 @@ jobs:
           python3 - <<'PY'
           import glob, json, re
           p=json.load(open("generated/build-options.json",encoding="utf-8"))
+          theme=str(p.get("themeColor","#071a33"))
+          top=theme if p.get("statusBarMode","match")=="match" else str(p.get("statusBarColor",theme))
+          bottom=theme if p.get("navigationBarMode","match")=="match" else str(p.get("navigationBarColor",theme))
+          splash=str(p.get("splashColor","#071a33"))
+          duration=int(p.get("splashDuration",2500) or 2500)
           files=glob.glob("generated/android/app/src/main/java/**/MainActivity.java",recursive=True)
           kotlin_files=glob.glob("generated/android/app/src/main/java/**/MainActivity.kt",recursive=True)
           if files:
@@ -579,6 +584,16 @@ jobs:
                 @Override
                 public void onCreate(android.os.Bundle savedInstanceState) {
                     super.onCreate(savedInstanceState);
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        getWindow().setNavigationBarContrastEnforced(false);
+                        getWindow().setStatusBarContrastEnforced(false);
+                    }
+                    getWindow().setStatusBarColor(android.graphics.Color.parseColor("%s"));
+                    getWindow().setNavigationBarColor(android.graphics.Color.parseColor("%s"));
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                        getWindow().setStatusBarColor(android.graphics.Color.parseColor("%s"));
+                        getWindow().setNavigationBarColor(android.graphics.Color.parseColor("%s"));
+                    }, %d);
                     if (%s) {
                         final android.view.ViewGroup content = findViewById(android.R.id.content);
                         final android.widget.ImageView splash = new android.widget.ImageView(this);
@@ -591,7 +606,7 @@ jobs:
                         }, %d);
                     }
                 }
-              """ % (str(bool(p.get("splashImageUrl"))).lower(),str(p.get("splashColor","#071a33")),int(p.get("splashDuration",2500) or 2500))
+              """ % (splash,splash,duration,top,bottom,str(bool(p.get("splashImageUrl"))).lower(),splash,duration)
               source=source[:class_match.end()]+code+source[class_match.end():]
               open(path,"w",encoding="utf-8").write(source)
           elif kotlin_files:
