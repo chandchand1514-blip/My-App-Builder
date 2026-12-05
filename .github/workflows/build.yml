@@ -289,12 +289,12 @@ jobs:
           A="{http://schemas.android.com/apk/res/android}"
           permissions={
             "permCamera":["android.permission.CAMERA"],
-            "permMicrophone":["android.permission.RECORD_AUDIO"],
+            "permMicrophone":["android.permission.RECORD_AUDIO","android.permission.MODIFY_AUDIO_SETTINGS"],
             "permLocation":["android.permission.ACCESS_COARSE_LOCATION","android.permission.ACCESS_FINE_LOCATION"],
             "permNotifications":["android.permission.POST_NOTIFICATIONS"],
-            "permPhotos":["android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"],
+            "permPhotos":["android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO","android.permission.READ_MEDIA_VISUAL_USER_SELECTED"],
             "permFiles":["android.permission.READ_EXTERNAL_STORAGE"],
-            "permBluetooth":["android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN"]
+            "permBluetooth":["android.permission.BLUETOOTH","android.permission.BLUETOOTH_ADMIN","android.permission.BLUETOOTH_CONNECT","android.permission.BLUETOOTH_SCAN"]
           }
           existing={x.get(A+"name") for x in root.findall("uses-permission")}
           for key,names in permissions.items():
@@ -303,7 +303,10 @@ jobs:
                 if name not in existing:
                   el=ET.Element("uses-permission"); el.set(A+"name",name)
                   if name=="android.permission.READ_EXTERNAL_STORAGE": el.set(A+"maxSdkVersion","32")
-                  if name.startswith("android.permission.BLUETOOTH_"): el.set(A+"usesPermissionFlags","neverForLocation")
+                  if name in ("android.permission.BLUETOOTH","android.permission.BLUETOOTH_ADMIN"): el.set(A+"maxSdkVersion","30")
+                  if name=="android.permission.READ_MEDIA_VISUAL_USER_SELECTED": el.set(A+"maxSdkVersion","34")
+                  if name=="android.permission.ACCESS_FINE_LOCATION" and p.get("permBluetooth"): el.set(A+"maxSdkVersion","30")
+                  if name=="android.permission.BLUETOOTH_SCAN": el.set(A+"usesPermissionFlags","neverForLocation")
                   root.insert(0,el); existing.add(name)
           # Explicitly mark this as a non-game productivity app.
           # appCategory is the modern Android classification; isGame=false
@@ -419,6 +422,8 @@ jobs:
           # Apply theme/status/navigation colours and icon contrast to every
           # Android theme variant. Capacitor StatusBar also applies them at runtime.
           theme_color=str(p.get("themeColor","#071a33"))
+          status_color=theme_color if p.get("statusBarMode","match")=="match" else str(p.get("statusBarColor",theme_color))
+          navigation_color=theme_color if p.get("navigationBarMode","match")=="match" else str(p.get("navigationBarColor",theme_color))
           dark_icons=str(p.get("statusBar","light")).lower()=="dark"
           for path in glob.glob("generated/android/app/src/main/res/values*/styles.xml"):
             try:
@@ -429,8 +434,10 @@ jobs:
                   "colorPrimaryDark":theme_color,
                   "colorAccent":theme_color,
                   "android:colorAccent":theme_color,
-                  "android:statusBarColor":theme_color,
-                  "android:navigationBarColor":theme_color,
+                  "android:statusBarColor":status_color,
+                  "android:navigationBarColor":navigation_color,
+                  "android:navigationBarDividerColor":navigation_color,
+                  "android:windowLightNavigationBar":"true" if dark_icons else "false",
                   "android:windowLightStatusBar":"true" if dark_icons else "false"
                 }
                 for name,value in values.items():
@@ -462,7 +469,7 @@ jobs:
             raise SystemExit("Final Android manifest category does not match the selected category")
           if any(x.get(A+"name")=="android.intent.category.GAME" for x in ET.parse(manifest).getroot().findall(".//category")):
             raise SystemExit("Unexpected GAME launcher category in final Android manifest")
-          print("Verified: Productivity app; GAME category removed; fullscreen="+str(bool(p.get("fullScreen"))))
+          print("Verified: Productivity app; GAME category removed; fullscreen="+str(bool(p.get("fullScreen")))+"; top="+status_color+"; bottom="+navigation_color)
           PY
 
       - name: Apply custom launcher icon
