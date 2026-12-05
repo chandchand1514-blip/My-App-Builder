@@ -606,7 +606,7 @@ jobs:
                         }, %d);
                     }
                 }
-              """ % (splash,splash,duration,top,bottom,str(bool(p.get("splashImageUrl"))).lower(),splash,duration)
+              """ % (splash,splash,top,bottom,duration,str(bool(p.get("splashImageUrl"))).lower(),splash,duration)
               source=source[:class_match.end()]+code+source[class_match.end():]
               open(path,"w",encoding="utf-8").write(source)
           elif kotlin_files:
