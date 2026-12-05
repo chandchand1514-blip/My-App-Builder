@@ -252,11 +252,13 @@ jobs:
             html=html[:closing] + tag + html[closing:]
             page.write_text(html,encoding="utf-8")
           PY
-            # Bundle the Builder's native feature API. The wrapped website can
-            # call window.BuilderNative.camera/location/files/share/etc.
-            cp ../builder-native.js www/builder-native.js
-            npx --yes esbuild www/builder-native.js --bundle --format=esm --outfile=www/builder-native.bundle.js
-            python3 - <<'PY'
+          fi
+          # Bundle the Builder's native feature API for every APK, including
+          # blank/test shells, so this integration is validated on every build.
+          cp builder-native.js generated/www/builder-native.js
+          cd generated
+          npx --yes esbuild www/builder-native.js --bundle --format=esm --outfile=www/builder-native.bundle.js
+          python3 - <<'PY'
           from pathlib import Path
           page=Path("www/index.html")
           html=page.read_text(encoding="utf-8")
@@ -268,7 +270,6 @@ jobs:
             html=html[:closing] + tag + html[closing:]
             page.write_text(html,encoding="utf-8")
           PY
-          fi
           npx cap add android
 
       - name: Apply Android settings and permissions
