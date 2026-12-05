@@ -112,6 +112,9 @@ jobs:
             "plugHaptics":"@capacitor/haptics@6"
           }
           selected=[pkg for key,pkg in plugins.items() if p.get(key) is True]
+          # PDF save/share must work inside Android WebView without opening Chrome.
+          for required_plugin in ["@capacitor/filesystem@6","@capacitor/share@6"]:
+            if required_plugin not in selected: selected.append(required_plugin)
           # These native plugins back controls that are always available in the Builder.
           for required_plugin in ["@capacitor/splash-screen@6","@capacitor/status-bar@6"]:
             if required_plugin not in selected: selected.append(required_plugin)
@@ -191,6 +194,49 @@ jobs:
             test -s www/index.html
           else
             printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:transparent"></body></html>' > www/index.html
+          fi
+          if [ -n "${SOURCE_REPO}" ]; then
+            cat > www/staffpro-native-pdf.js <<'JS'
+          import { Filesystem, Directory } from '@capacitor/filesystem';
+          import { Share } from '@capacitor/share';
+          window.StaffProNativePdf = {
+            async save(base64, filename) {
+              const result = await Filesystem.writeFile({
+                path: 'StaffPro/' + filename,
+                data: base64,
+                directory: Directory.Documents,
+                recursive: true
+              });
+              return result.uri;
+            },
+            async share(base64, filename) {
+              const result = await Filesystem.writeFile({
+                path: filename,
+                data: base64,
+                directory: Directory.Cache,
+                recursive: true
+              });
+              await Share.share({
+                title: 'Staff Pro Hisab Slip',
+                text: 'Staff Pro payroll and hisab statement',
+                url: result.uri,
+                dialogTitle: 'Share PDF'
+              });
+            }
+          };
+          JS
+            python3 - <<'PY'
+          from pathlib import Path
+          page=Path("www/index.html")
+          html=page.read_text(encoding="utf-8")
+          marker="</body>"
+          if marker not in html:
+            raise SystemExit("Source index.html is missing </body>; cannot install Android PDF bridge")
+          tag='<script type="module" src="./staffpro-native-pdf.js"></script>'
+          if tag not in html:
+            html=html.replace(marker,tag+marker,1)
+            page.write_text(html,encoding="utf-8")
+          PY
           fi
           npx cap add android
 
