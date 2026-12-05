@@ -579,9 +579,9 @@ jobs:
           import glob, json, re
           p=json.load(open("generated/build-options.json",encoding="utf-8"))
           theme=str(p.get("themeColor","#071a33"))
+          splash=str(p.get("splashColor","#071a33"))
           top=theme if p.get("statusBarMode","match")=="match" else str(p.get("statusBarColor",theme))
           bottom=splash if p.get("navigationBarMode","match")=="match" else str(p.get("navigationBarColor",splash))
-          splash=str(p.get("splashColor","#071a33"))
           duration=int(p.get("splashDuration",2500) or 2500)
           files=glob.glob("generated/android/app/src/main/java/**/MainActivity.java",recursive=True)
           kotlin_files=glob.glob("generated/android/app/src/main/java/**/MainActivity.kt",recursive=True)
