@@ -236,7 +236,11 @@ jobs:
           closing=html.rfind(marker)
           if closing < 0:
             raise SystemExit("Source index.html is missing its final </body>; cannot install Android PDF bridge")
-          tag='<script type="module" src="./staffpro-native-pdf.js"></script>'
+          # Bundle Capacitor plugin imports for Android WebView; bare npm imports
+          # in a plain HTML module are not resolvable by WebView.
+          import subprocess
+          subprocess.run(["npx","--yes","esbuild","www/staffpro-native-pdf.js","--bundle","--format=esm","--outfile=www/staffpro-native-pdf.bundle.js"],check=True)
+          tag='<script type="module" src="./staffpro-native-pdf.bundle.js"></script>'
           if tag not in html:
             html=html[:closing] + tag + html[closing:]
             page.write_text(html,encoding="utf-8")
