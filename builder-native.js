@@ -11,6 +11,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 import { App } from '@capacitor/app';
+import { BleClient } from '@capacitor-community/bluetooth-le';
 
 const native = {
   platform: () => window.Capacitor?.getPlatform?.() || 'web',
@@ -76,6 +77,20 @@ const native = {
     vibrate: (duration = 300) => Haptics.vibrate({ duration }),
     notify: (type = 'success') => Haptics.notification({ type: ({ success: NotificationType.Success, warning: NotificationType.Warning, error: NotificationType.Error })[type] || NotificationType.Success }),
     selection: () => Haptics.selectionChanged()
+  },
+  bluetooth: {
+    initialize: (options = {}) => BleClient.initialize(options),
+    isEnabled: () => BleClient.isEnabled(),
+    enable: () => BleClient.enable(),
+    requestDevice: (options = {}) => BleClient.requestDevice(options),
+    scan: (options, callback) => BleClient.requestLEScan(options || {}, callback),
+    stopScan: () => BleClient.stopLEScan(),
+    connect: (deviceId, onDisconnect) => BleClient.connect(deviceId, onDisconnect),
+    disconnect: (deviceId) => BleClient.disconnect(deviceId),
+    services: (deviceId) => BleClient.getServices(deviceId),
+    read: (deviceId, service, characteristic) => BleClient.read(deviceId, service, characteristic),
+    write: (deviceId, service, characteristic, value) => BleClient.write(deviceId, service, characteristic, value),
+    writeWithoutResponse: (deviceId, service, characteristic, value) => BleClient.writeWithoutResponse(deviceId, service, characteristic, value)
   },
   app: {
     getInfo: () => App.getInfo(),
