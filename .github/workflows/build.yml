@@ -675,11 +675,27 @@ jobs:
       - name: Build Android APK
         working-directory: generated/android
         run: |
+          set -euo pipefail
           if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
-            ./gradlew --no-daemon assembleRelease
+            TASK="assembleRelease"
           else
-            ./gradlew --no-daemon assembleDebug
+            TASK="assembleDebug"
           fi
+          # Maven Central occasionally rate-limits GitHub-hosted runners (HTTP 429).
+          # Retry dependency resolution with reduced parallelism before failing.
+          for attempt in 1 2 3; do
+            echo "Android Gradle build attempt ${attempt}/3"
+            if ./gradlew --no-daemon --max-workers=2 "${TASK}"; then
+              exit 0
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              wait_seconds=$((attempt * 25))
+              echo "Gradle dependency/build failed; waiting ${wait_seconds}s before retry."
+              sleep "${wait_seconds}"
+            fi
+          done
+          echo "::error::Android build failed after 3 attempts. Review the Gradle dependency or compile error above."
+          exit 1
 
       - name: Verify built APK manifest
         working-directory: generated/android
