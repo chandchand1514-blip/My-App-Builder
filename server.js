@@ -373,12 +373,14 @@ function validHttps(value) {
 
 async function buildHandler(req, res) {
   if (!req.builderId) return res.status(400).json({ success:false, error:'Browser ID missing.' });
-  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  // Rate-limit per builder browser, not per IP. Vercel requests can share
+  // proxy/IP addresses across unrelated users and should not block each other.
+  const builderKey = req.builderId;
   const now = Date.now();
-  const recent = (buildAttempts.get(ip) || []).filter(t => now - t < 60000);
-  if (recent.length >= 4) return res.status(429).json({ success: false, error: 'Bahut zyada build requests. Ek minute baad try karein.' });
+  const recent = (buildAttempts.get(builderKey) || []).filter(t => now - t < 60000);
+  if (recent.length >= 4) return res.status(429).json({ success: false, error: 'Is Builder se bahut zyada build requests aayi hain. Ek minute baad try karein.' });
   recent.push(now);
-  buildAttempts.set(ip, recent);
+  buildAttempts.set(builderKey, recent);
 
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
