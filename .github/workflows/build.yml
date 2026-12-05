@@ -255,8 +255,7 @@ jobs:
           fi
           # Bundle the Builder's native feature API for every APK, including
           # blank/test shells, so this integration is validated on every build.
-          cp builder-native.js generated/www/builder-native.js
-          cd generated
+          cp ../builder-native.js www/builder-native.js
           npx --yes esbuild www/builder-native.js --bundle --format=esm --outfile=www/builder-native.bundle.js
           python3 - <<'PY'
           from pathlib import Path
