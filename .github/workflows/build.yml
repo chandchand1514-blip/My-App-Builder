@@ -63,7 +63,20 @@ jobs:
           payload=event.get("client_payload") or {}
           p=payload.get("config") if isinstance(payload.get("config"),dict) else payload
           if os.environ.get("EVENT_NAME") in ("pull_request", "push"):
-              p={"appName":"Staff Pro Builder Test","packageName":"com.staffpro.buildertest","appUrl":"https://staff-attendance-pro910.vercel.app","sourceRepo":"","sourceBranch":"main","callbackUrl":"staffpro://auth/callback","buildType":"apk"}
+              p={
+                "appName":"Builder Permissions Validation",
+                "packageName":"com.staffpro.permissionstest",
+                "appUrl":"https://staff-attendance-pro910.vercel.app",
+                "sourceRepo":"","sourceBranch":"main",
+                "callbackUrl":"staffpro://auth/callback","buildType":"apk",
+                "permCamera":True,"permMicrophone":True,"permLocation":True,
+                "permNotifications":True,"permPhotos":True,"permFiles":True,
+                "permBluetooth":True,"fullScreen":False,
+                "themeColor":"#071a33","splashColor":"#071a33",
+                "statusBar":"light","statusBarMode":"custom","statusBarColor":"#10243a",
+                "navigationBarMode":"custom","navigationBarColor":"#10243a",
+                "splashDuration":1500
+              }
           def clean(v, default="", limit=100):
               s=str(v or default).strip()
               return s[:limit]
