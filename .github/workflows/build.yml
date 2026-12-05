@@ -516,6 +516,10 @@ jobs:
               oncreate=re.search(r"override\s+fun\s+onCreate\s*\([^)]*\)\s*\{",source)
               if not oncreate:
                 raise SystemExit("Could not locate Capacitor Kotlin onCreate method")
+              super_call=re.search(r"super\s*\.\s*onCreate\s*\(\s*savedInstanceState\s*\)",source[oncreate.end():])
+              if not super_call:
+                raise SystemExit("Could not locate super.onCreate(savedInstanceState) in Kotlin MainActivity")
+              insert_at=oncreate.end()+super_call.end()
               code="""
                   // MY_APP_BUILDER_FULLSCREEN_SPLASH
                   if (%s) {
@@ -530,7 +534,7 @@ jobs:
                       }, %d)
                   }
               """ % (str(bool(p.get("splashImageUrl"))).lower(),str(p.get("splashColor","#071a33")),int(p.get("splashDuration",2500) or 2500))
-              source=source[:oncreate.end()]+"\n"+code+source[oncreate.end():]
+              source=source[:insert_at]+"\n"+code+source[insert_at:]
               open(path,"w",encoding="utf-8").write(source)
           else:
             raise SystemExit("Capacitor MainActivity source not found (Java or Kotlin)")
