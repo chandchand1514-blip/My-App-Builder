@@ -284,6 +284,99 @@ jobs:
             page.write_text(html,encoding="utf-8")
           PY
           npx cap add android
+          # Expose a native PDF bridge even when the APK loads a remote website.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, xml.etree.ElementTree as ET
+          java_root=Path("generated/android/app/src/main/java")
+          main=next(java_root.rglob("MainActivity.java"),None)
+          if main is None: raise SystemExit("Capacitor MainActivity.java not found")
+          source=main.read_text(encoding="utf-8")
+          match=re.search(r"^package\s+([A-Za-z0-9_.]+);",source,re.M)
+          if not match: raise SystemExit("Cannot detect MainActivity package")
+          package=match.group(1)
+          bridge=java_root.joinpath(*package.split("."))/"StaffProPdfBridge.java"
+          java="""package @@PACKAGE@@;
+          import android.content.ContentValues;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import androidx.core.content.FileProvider;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
+          public class StaffProPdfBridge {
+              private final Context context;
+              public StaffProPdfBridge(Context context) { this.context = context; }
+              private String safeName(String name) {
+                  String clean = name == null ? "StaffPro_Hisab_Slip.pdf" : name.replaceAll("[^A-Za-z0-9._-]", "_");
+                  return clean.toLowerCase().endsWith(".pdf") ? clean : clean + ".pdf";
+              }
+              private Uri writePdf(byte[] bytes, String name) throws Exception {
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      ContentValues values = new ContentValues();
+                      values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                      values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
+                      values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Staff Pro");
+                      values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+                      Uri uri = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                      if (uri == null) throw new Exception("PDF file create nahi ho payi.");
+                      try (OutputStream out = context.getContentResolver().openOutputStream(uri)) {
+                          if (out == null) throw new Exception("PDF file write nahi ho payi.");
+                          out.write(bytes);
+                      }
+                      values.clear();
+                      values.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                      context.getContentResolver().update(uri, values, null, null);
+                      return uri;
+                  }
+                  File dir = new File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "Staff Pro");
+                  if (!dir.exists() && !dir.mkdirs()) throw new Exception("Documents folder create nahi hua.");
+                  File file = new File(dir, name);
+                  try (FileOutputStream out = new FileOutputStream(file)) { out.write(bytes); }
+                  return FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
+              }
+              @JavascriptInterface public String savePdf(String base64, String filename) throws Exception {
+                  return writePdf(Base64.decode(base64, Base64.DEFAULT), safeName(filename)).toString();
+              }
+              @JavascriptInterface public String sharePdf(String base64, String filename) throws Exception {
+                  Uri uri = writePdf(Base64.decode(base64, Base64.DEFAULT), safeName(filename));
+                  Intent intent = new Intent(Intent.ACTION_SEND);
+                  intent.setType("application/pdf");
+                  intent.putExtra(Intent.EXTRA_STREAM, uri);
+                  intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                  context.startActivity(Intent.createChooser(intent, "Share PDF"));
+                  return "shared";
+              }
+          }
+          """
+          bridge.write_text(java.replace("@@PACKAGE@@",package),encoding="utf-8")
+          if "StaffProPdfBridge" not in source:
+            source=source.replace("import com.getcapacitor.BridgeActivity;","import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;")
+            source=source.replace("public class MainActivity extends BridgeActivity {","public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n        getBridge().getWebView().addJavascriptInterface(new StaffProPdfBridge(this), \"StaffProPdfBridge\");\n    }")
+            main.write_text(source,encoding="utf-8")
+          manifest=Path("generated/android/app/src/main/AndroidManifest.xml")
+          tree=ET.parse(manifest); root=tree.getroot()
+          ns="{http://schemas.android.com/apk/res/android}"
+          app=root.find("application")
+          if not any(x.get(ns+"name")=="androidx.core.content.FileProvider" for x in app.findall("provider")):
+            provider=ET.SubElement(app,"provider")
+            provider.set(ns+"name","androidx.core.content.FileProvider")
+            provider.set(ns+"authorities","\${applicationId}.fileprovider")
+            provider.set(ns+"exported","false")
+            provider.set(ns+"grantUriPermissions","true")
+            meta=ET.SubElement(provider,"meta-data")
+            meta.set(ns+"name","android.support.FILE_PROVIDER_PATHS")
+            meta.set(ns+"resource","@xml/staffpro_file_paths")
+          tree.write(manifest,encoding="utf-8",xml_declaration=True)
+          xml_dir=Path("generated/android/app/src/main/res/xml"); xml_dir.mkdir(parents=True,exist_ok=True)
+          (xml_dir/"staffpro_file_paths.xml").write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="cache" path="."/><external-files-path name="documents" path="."/></paths>',encoding="utf-8")
+          PY
 
       - name: Apply Android settings and permissions
         env:
