@@ -288,7 +288,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re, xml.etree.ElementTree as ET
-          java_root=Path("generated/android/app/src/main/java")
+          java_root=Path("android/app/src/main/java")
           main=next(java_root.rglob("MainActivity.java"),None)
           language="java"
           if main is None:
