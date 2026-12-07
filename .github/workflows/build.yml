@@ -368,7 +368,7 @@ jobs:
               source=source.replace("import com.getcapacitor.BridgeActivity","import com.getcapacitor.BridgeActivity\nimport android.os.Bundle")
               source=source.replace("class MainActivity : BridgeActivity() {","class MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        getBridge().webView.addJavascriptInterface(StaffProPdfBridge(this), \"StaffProPdfBridge\")\n    }")
             main.write_text(source,encoding="utf-8")
-          manifest=Path("generated/android/app/src/main/AndroidManifest.xml")
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
           tree=ET.parse(manifest); root=tree.getroot()
           ns="{http://schemas.android.com/apk/res/android}"
           app=root.find("application")
@@ -382,7 +382,7 @@ jobs:
             meta.set(ns+"name","android.support.FILE_PROVIDER_PATHS")
             meta.set(ns+"resource","@xml/staffpro_file_paths")
           tree.write(manifest,encoding="utf-8",xml_declaration=True)
-          xml_dir=Path("generated/android/app/src/main/res/xml"); xml_dir.mkdir(parents=True,exist_ok=True)
+          xml_dir=Path("android/app/src/main/res/xml"); xml_dir.mkdir(parents=True,exist_ok=True)
           (xml_dir/"staffpro_file_paths.xml").write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="cache" path="."/><external-files-path name="documents" path="."/></paths>',encoding="utf-8")
           PY
 
