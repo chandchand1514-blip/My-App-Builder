@@ -76,13 +76,30 @@ async function deleteOwnedApp(ownerId, id) {
     headers: db.headers, params: { id: 'eq.' + id, owner_id: 'eq.' + ownerId }, timeout: 15000
   });
 }
-function requireBuilderDevice(req, res, next) {
-  const id = String(req.get('X-Builder-Id') || '');
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-    return res.status(400).json({ success: false, error: 'Browser ID missing. Page refresh karke dobara try karein.' });
+async function requireBuilderDevice(req, res, next) {
+  try {
+    const authorization = String(req.get('Authorization') || '');
+    if (authorization.startsWith('Bearer ')) {
+      const idToken = authorization.slice(7).trim();
+      if (!idToken || idToken.length > 10000) return res.status(401).json({ success: false, error: 'Google session invalid. MI Assistant se dobara open karein.' });
+      const apiKey = process.env.MI_FIREBASE_API_KEY || 'AIzaSyDbsPSi5brymVzd8M4z9hzALCbidJjd_0A';
+      const verified = await axios.post('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey), { idToken }, { timeout: 10000 });
+      const user = verified.data?.users?.[0];
+      if (!user?.localId || user.disabled) return res.status(401).json({ success: false, error: 'Google account verify nahi hua. MI Assistant se dobara open karein.' });
+      req.builderId = 'firebase:' + user.localId;
+      req.builderUser = { uid: user.localId, email: user.email || '', displayName: user.displayName || '' };
+      return next();
+    }
+    const id = String(req.get('X-Builder-Id') || '');
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+      return res.status(401).json({ success: false, error: 'Google sign-in required. MI Assistant se My App Builder open karein.' });
+    }
+    req.builderId = id;
+    next();
+  } catch (error) {
+    console.warn('Builder Google identity verification failed:', String(error.response?.data?.error?.message || error.message || 'verification failed').slice(0, 180));
+    return res.status(401).json({ success: false, error: 'Google session expire ho gaya. MI Assistant se My App Builder dobara open karein.' });
   }
-  req.builderId = id;
-  next();
 }
 
 app.get('/api/health', async (req, res) => {
