@@ -363,10 +363,10 @@ jobs:
           if "StaffProPdfBridge" not in source:
             if language=="java":
               source=source.replace("import com.getcapacitor.BridgeActivity;","import com.getcapacitor.BridgeActivity;\nimport android.os.Bundle;")
-              source=source.replace("public class MainActivity extends BridgeActivity {","public class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n        super.onCreate(savedInstanceState);\n        getBridge().getWebView().addJavascriptInterface(new StaffProPdfBridge(this), \"StaffProPdfBridge\");\n    }")
+              source=source.replace("public class MainActivity extends BridgeActivity {","public class MainActivity extends BridgeActivity {\n    @Override\n    public void onStart() {\n        super.onStart();\n        getBridge().getWebView().addJavascriptInterface(new StaffProPdfBridge(this), \"StaffProPdfBridge\");\n    }")
             else:
               source=source.replace("import com.getcapacitor.BridgeActivity","import com.getcapacitor.BridgeActivity\nimport android.os.Bundle")
-              source=source.replace("class MainActivity : BridgeActivity() {","class MainActivity : BridgeActivity() {\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        getBridge().webView.addJavascriptInterface(StaffProPdfBridge(this), \"StaffProPdfBridge\")\n    }")
+              source=source.replace("class MainActivity : BridgeActivity() {","class MainActivity : BridgeActivity() {\n    override fun onStart() {\n        super.onStart()\n        getBridge().webView.addJavascriptInterface(StaffProPdfBridge(this), \"StaffProPdfBridge\")\n    }")
             main.write_text(source,encoding="utf-8")
           manifest=Path("android/app/src/main/AndroidManifest.xml")
           tree=ET.parse(manifest); root=tree.getroot()
