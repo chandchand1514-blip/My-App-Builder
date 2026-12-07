@@ -642,7 +642,9 @@ jobs:
             # actual full-frame image is shown by the native Activity overlay below.
             SPLASH_BG="$(python3 -c 'import json; print(json.load(open("generated/build-options.json")).get("splashColor", "#071a33"))')"
             convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background "$SPLASH_BG" -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable-nodpi/splash_full.png
-            convert -size 1x1 xc:none generated/android/app/src/main/res/drawable/splash.png
+            # A fully transparent native splash icon prevents Android from showing
+            # the default Capacitor launcher mark inside its white rounded tile.
+            convert -size 432x432 xc:none PNG32:generated/android/app/src/main/res/drawable/splash.png
             cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
           else
             # No uploaded splash: use a transparent system splash icon and no
@@ -664,6 +666,7 @@ jobs:
                   continue
                 for name,value in {
                   "android:windowSplashScreenAnimatedIcon":"@drawable/splash",
+                  "android:windowSplashScreenIconBackgroundColor":"#00000000",
                   "android:windowSplashScreenBackground":str(__import__("json").load(open("generated/build-options.json",encoding="utf-8")).get("splashColor","#071a33"))
                 }.items():
                   item=next((x for x in style.findall("item") if x.get("name")==name),None)
