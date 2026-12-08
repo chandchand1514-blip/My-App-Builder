@@ -79,26 +79,35 @@ async function deleteOwnedApp(ownerId, id) {
 async function requireBuilderDevice(req, res, next) {
   try {
     const authorization = String(req.get('Authorization') || '');
-    if (authorization.startsWith('Bearer ')) {
-      const idToken = authorization.slice(7).trim();
-      if (!idToken || idToken.length > 10000) return res.status(401).json({ success: false, error: 'Google session invalid. MI Assistant se dobara open karein.' });
-      const apiKey = process.env.MI_FIREBASE_API_KEY || 'AIzaSyDbsPSi5brymVzd8M4z9hzALCbidJjd_0A';
-      const verified = await axios.post('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(apiKey), { idToken }, { timeout: 10000 });
-      const user = verified.data?.users?.[0];
-      if (!user?.localId || user.disabled) return res.status(401).json({ success: false, error: 'Google account verify nahi hua. MI Assistant se dobara open karein.' });
-      req.builderId = 'firebase:' + user.localId;
-      req.builderUser = { uid: user.localId, email: user.email || '', displayName: user.displayName || '' };
-      return next();
+    if (!authorization.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, error: 'MI Assistant Google sign-in required. Dobara login karein.' });
     }
-    const id = String(req.get('X-Builder-Id') || '');
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
-      return res.status(401).json({ success: false, error: 'Google sign-in required. MI Assistant se My App Builder open karein.' });
+    const accessToken = authorization.slice(7).trim();
+    if (!accessToken || accessToken.length > 12000) {
+      return res.status(401).json({ success: false, error: 'Supabase session invalid. MI Assistant se dobara open karein.' });
     }
-    req.builderId = id;
-    next();
+
+    // MI Assistant is the only login provider. Verify its Supabase access token
+    // against the same Supabase project used for the Builder's app records.
+    const db = supabaseConfig();
+    const verified = await axios.get(db.url + '/auth/v1/user', {
+      headers: { apikey: db.key, Authorization: 'Bearer ' + accessToken },
+      timeout: 10000
+    });
+    const user = verified.data;
+    if (!user?.id || user.aud !== 'authenticated') {
+      return res.status(401).json({ success: false, error: 'Google account verify nahi hua. MI Assistant mein dobara sign in karein.' });
+    }
+    req.builderId = user.id;
+    req.builderUser = {
+      uid: user.id,
+      email: user.email || '',
+      displayName: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || ''
+    };
+    return next();
   } catch (error) {
-    console.warn('Builder Google identity verification failed:', String(error.response?.data?.error?.message || error.message || 'verification failed').slice(0, 180));
-    return res.status(401).json({ success: false, error: 'Google session expire ho gaya. MI Assistant se My App Builder dobara open karein.' });
+    console.warn('Builder Supabase identity verification failed:', String(error.response?.data?.msg || error.response?.data?.message || error.message || 'verification failed').slice(0, 180));
+    return res.status(401).json({ success: false, error: 'Supabase session verify nahi hua. MI Assistant se dobara sign in karein.' });
   }
 }
 
@@ -133,7 +142,8 @@ app.get('/api/health', async (req, res) => {
     supabaseConfigured,
     supabaseDatabaseConnected,
     supabaseError,
-    anonymousBuilderEnabled: true,
+    supabaseProjectRef: (() => { try { return new URL(process.env.SUPABASE_URL).hostname.split('.')[0]; } catch { return null; } })(),
+    anonymousBuilderEnabled: false,
     node: process.version
   });
 });
