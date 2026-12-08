@@ -204,7 +204,7 @@ app.get('/api/android-signing', async (req, res) => {
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 
 
-app.post('/api/upload-image', async (req, res) => {
+app.post('/api/upload-image', requireBuilderDevice, async (req, res) => {
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({success:false,error:'GitHub image storage configured nahi hai'});
   const {fileName,mimeType,data}=req.body||{};
   const types={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'};
