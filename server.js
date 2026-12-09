@@ -270,7 +270,7 @@ app.post('/api/upload-image', requireBuilderDevice, async (req, res) => {
       {message:'Upload app builder image asset',content:bytes.toString('base64')},
       {headers:{Authorization:'Bearer '+process.env.GITHUB_TOKEN,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'My-App-Builder'},timeout:30000});
     res.status(201).json({success:true,url:response.data.content.download_url});
-  }catch(error){console.error('Builder image upload failed:',error.response?.status||error.message);res.status(502).json({success:false,error:'Image GitHub storage mein save nahi ho saki'});}
+  }catch(error){console.error('Builder image upload failed:', error.response?.status || 'network', String(error.response?.data?.message || error.response?.data?.errors?.[0]?.message || error.message || 'Unknown GitHub API error').slice(0, 200));res.status(502).json({success:false,error:'Image GitHub storage mein save nahi ho saki'});}
 });
 
 app.get('/api/releases', requireBuilderDevice, async (req, res) => {
