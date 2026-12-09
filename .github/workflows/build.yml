@@ -211,7 +211,15 @@ jobs:
               npm run build --if-present
               cd "$GITHUB_WORKSPACE/generated"
             fi
-            rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.github' /tmp/app-source/ www/
+            # Vite/React apps must ship their compiled dist output, not the
+            # original source tree (whose index.html points at /src/*.jsx/tsx).
+            if [ -s /tmp/app-source/dist/index.html ]; then
+              echo "Using compiled website output: dist/"
+              rsync -a --delete /tmp/app-source/dist/ www/
+            else
+              echo "No dist/index.html found; using the repository's static website files."
+              rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.github' --exclude='dist' /tmp/app-source/ www/
+            fi
             test -s www/index.html
           else
             printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:transparent"></body></html>' > www/index.html
