@@ -76,90 +76,35 @@ async function deleteOwnedApp(ownerId, id) {
     headers: db.headers, params: { id: 'eq.' + id, owner_id: 'eq.' + ownerId }, timeout: 15000
   });
 }
-function verifyMiAssistantBridgeToken(token) {
-  const secret = String(process.env.BUILDER_AUTH_BRIDGE_SECRET || '');
-  if (!secret) throw new Error('Builder identity bridge is not configured');
-  const parts = String(token || '').split('.');
-  if (parts.length !== 3) throw new Error('Invalid bridge token');
-  const expected = crypto.createHmac('sha256', secret).update(parts[0] + '.' + parts[1]).digest();
-  const supplied = Buffer.from(parts[2], 'base64url');
-  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) throw new Error('Invalid bridge signature');
-  const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-  if (claims.iss !== 'mi-assistant' || !claims.sub || !claims.email || claims.email_verified !== true ||
-      !Number.isFinite(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)) throw new Error('Bridge token expired or invalid');
-  return claims;
-}
-async function findSupabaseUserByEmail(db, email) {
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  for (let page = 1; page <= 20; page++) {
-    const response = await axios.get(db.url + '/auth/v1/admin/users', {
-      headers: db.headers, params: { page, per_page: 1000 }, timeout: 15000
-    });
-    const users = response.data?.users || [];
-    const found = users.find(user => String(user.email || '').toLowerCase() === cleanEmail);
-    if (found) return found;
-    if (users.length < 1000) break;
-  }
-  return null;
-}
-async function resolveSupabaseOwner(claims) {
-  const db = supabaseConfig();
-  let user = await findSupabaseUserByEmail(db, claims.email);
-  if (!user) {
-    try {
-      const created = await axios.post(db.url + '/auth/v1/admin/users', {
-        email: claims.email,
-        email_confirm: true,
-        password: crypto.randomBytes(32).toString('hex'),
-        user_metadata: { full_name: claims.name || claims.email.split('@')[0], firebase_uid: claims.sub, provider: 'google' }
-      }, { headers: db.headers, timeout: 15000 });
-      user = created.data;
-    } catch (error) {
-      // A simultaneous login may have created the same email; re-read before failing.
-      user = await findSupabaseUserByEmail(db, claims.email);
-      if (!user) throw error;
-    }
-  }
-  if (!user?.id) throw new Error('Supabase account mapping failed');
-  return { id: user.id, email: user.email || claims.email, name: user.user_metadata?.full_name || user.user_metadata?.name || claims.name || '' };
-}
 async function requireBuilderDevice(req, res, next) {
   try {
     const authorization = String(req.get('Authorization') || '');
     if (!authorization.startsWith('Bearer ')) {
-      return res.status(401).json({ success: false, error: 'MI Assistant Google sign-in required. Dobara login karein.' });
+      return res.status(401).json({ success: false, error: 'MI Assistant Supabase sign-in required. Dobara login karein.' });
     }
     const accessToken = authorization.slice(7).trim();
     if (!accessToken || accessToken.length > 12000) {
       return res.status(401).json({ success: false, error: 'Login session invalid. MI Assistant se dobara open karein.' });
     }
-
-    // MI Assistant verifies Firebase ID tokens first, then signs a short-lived
-    // server-to-server identity assertion. Resolve the same Supabase auth user
-    // by verified email so existing APK records retain their original owner_id.
-    try {
-      const claims = verifyMiAssistantBridgeToken(accessToken);
-      const owner = await resolveSupabaseOwner(claims);
-      req.builderId = owner.id;
-      req.builderUser = { uid: owner.id, email: owner.email, displayName: owner.name };
-      return next();
-    } catch (bridgeError) {
-      // Backwards compatibility for an already-issued Supabase access token.
-      if (String(bridgeError.message || '').includes('not configured')) throw bridgeError;
-    }
-
+    // Verify the actual Supabase access token against the same Supabase project.
+    // Never create or select a different account by email: owner_id is the auth.users UUID.
     const db = supabaseConfig();
     const verified = await axios.get(db.url + '/auth/v1/user', {
-      headers: { apikey: db.key, Authorization: 'Bearer ' + accessToken }, timeout: 10000
+      headers: { apikey: db.key, Authorization: 'Bearer ' + accessToken, Accept: 'application/json' },
+      timeout: 10000
     });
     const user = verified.data;
-    if (!user?.id || user.aud !== 'authenticated') throw new Error('Supabase user token invalid');
+    const email = String(user?.email || '').trim().toLowerCase();
+    const emailVerified = Boolean(user?.email_confirmed_at || user?.confirmed_at || user?.app_metadata?.provider === 'google');
+    if (!user?.id || user.aud !== 'authenticated' || !email || !emailVerified) {
+      throw new Error('Supabase user token invalid or email is not verified');
+    }
     req.builderId = user.id;
-    req.builderUser = { uid: user.id, email: user.email || '', displayName: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || '' };
+    req.builderUser = { uid: user.id, email, displayName: user.user_metadata?.full_name || user.user_metadata?.name || email.split('@')[0] };
     return next();
   } catch (error) {
-    console.warn('Builder identity verification failed:', String(error.response?.data?.msg || error.response?.data?.message || error.message || 'verification failed').slice(0, 180));
-    return res.status(401).json({ success: false, error: 'Google account verify nahi hua. MI Assistant mein dobara sign in karein.' });
+    console.warn('Builder Supabase identity verification failed:', String(error.response?.data?.msg || error.response?.data?.message || error.message || 'verification failed').slice(0, 180));
+    return res.status(401).json({ success: false, error: 'Supabase account verify nahi hua. MI Assistant mein dobara sign in karein.' });
   }
 }
 
