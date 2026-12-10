@@ -732,6 +732,11 @@ jobs:
           top=theme if p.get("statusBarMode","match")=="match" else str(p.get("statusBarColor",theme))
           bottom=splash if p.get("navigationBarMode","match")=="match" else str(p.get("navigationBarColor",splash))
           duration=int(p.get("splashDuration",2500) or 2500)
+          image_size=max(10,min(100,int(p.get("splashImageSize",70) or 70)))
+          image_x=max(-50,min(50,int(p.get("splashImageX",0) or 0)))
+          image_y=max(-50,min(50,int(p.get("splashImageY",0) or 0)))
+          fit=str(p.get("splashImageFit","contain")).lower()
+          fit_java={"contain":"FIT_CENTER","cover":"CENTER_CROP","fill":"FIT_XY"}.get(fit,"FIT_CENTER")
           files=glob.glob("generated/android/app/src/main/java/**/MainActivity.java",recursive=True)
           kotlin_files=glob.glob("generated/android/app/src/main/java/**/MainActivity.kt",recursive=True)
           if files:
@@ -760,15 +765,20 @@ jobs:
                         final android.view.ViewGroup content = findViewById(android.R.id.content);
                         final android.widget.ImageView splash = new android.widget.ImageView(this);
                         splash.setImageResource(R.drawable.splash_full);
-                        splash.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                        splash.setScaleType(android.widget.ImageView.ScaleType.%s);
                         splash.setBackgroundColor(android.graphics.Color.parseColor("%s"));
-                        content.addView(splash, new android.view.ViewGroup.LayoutParams(-1, -1));
+                        int frameWidth = Math.round(getResources().getDisplayMetrics().widthPixels * %d / 100f);
+                        int frameHeight = Math.round(getResources().getDisplayMetrics().heightPixels * %d / 100f);
+                        android.widget.FrameLayout.LayoutParams imageParams = new android.widget.FrameLayout.LayoutParams(frameWidth, frameHeight, android.view.Gravity.CENTER);
+                        splash.setTranslationX(getResources().getDisplayMetrics().widthPixels * %d / 100f);
+                        splash.setTranslationY(getResources().getDisplayMetrics().heightPixels * %d / 100f);
+                        content.addView(splash, imageParams);
                         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                             if (splash.getParent() != null) ((android.view.ViewGroup)splash.getParent()).removeView(splash);
                         }, %d);
                     }
                 }
-              """ % (splash,splash,top,bottom,duration,str(bool(p.get("splashImageUrl"))).lower(),splash,duration)
+              """ % (splash,splash,top,bottom,duration,str(bool(p.get("splashImageUrl"))).lower(),fit_java,splash,image_size,image_size,image_x,image_y,duration)
               source=source[:class_match.end()]+code+source[class_match.end():]
               open(path,"w",encoding="utf-8").write(source)
           elif kotlin_files:
@@ -788,14 +798,22 @@ jobs:
                       val content = findViewById<android.view.ViewGroup>(android.R.id.content)
                       val splash = android.widget.ImageView(this)
                       splash.setImageResource(R.drawable.splash_full)
-                      splash.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                      splash.scaleType = android.widget.ImageView.ScaleType.%s
                       splash.setBackgroundColor(android.graphics.Color.parseColor("%s"))
-                      content.addView(splash, android.view.ViewGroup.LayoutParams(-1, -1))
+                      val metrics = resources.displayMetrics
+                      val imageParams = android.widget.FrameLayout.LayoutParams(
+                          (metrics.widthPixels * %d / 100f).toInt(),
+                          (metrics.heightPixels * %d / 100f).toInt(),
+                          android.view.Gravity.CENTER
+                      )
+                      splash.translationX = metrics.widthPixels * %d / 100f
+                      splash.translationY = metrics.heightPixels * %d / 100f
+                      content.addView(splash, imageParams)
                       android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                           (splash.parent as? android.view.ViewGroup)?.removeView(splash)
                       }, %d)
                   }
-              """ % (str(bool(p.get("splashImageUrl"))).lower(),str(p.get("splashColor","#071a33")),int(p.get("splashDuration",2500) or 2500))
+              """ % (str(bool(p.get("splashImageUrl"))).lower(),fit_java,str(p.get("splashColor","#071a33")),image_size,image_size,image_x,image_y,int(p.get("splashDuration",2500) or 2500))
               source=source[:insert_at]+"\n"+code+source[insert_at:]
               open(path,"w",encoding="utf-8").write(source)
           else:
