@@ -314,7 +314,7 @@ function syncPairedColorControls(){
  });
 }
 syncPairedColorControls();
-async function uploadImage(inputId){const f=$(inputId).files[0];if(!f)return '';const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(f)});const r=await fetch('/api/upload-image',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileName:f.name,mimeType:f.type,data})});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Image upload nahi ho saki');return d.url}
+async function uploadImage(inputId){const f=$(inputId).files[0];if(!f)return '';const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(f)});const r=await fetch('/api/upload-image',{method:'POST',headers:builderHeaders({'Content-Type':'application/json'}),body:JSON.stringify({fileName:f.name,mimeType:f.type,data})});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'Image upload nahi ho saki');return d.url}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function downloadLatestApk(){const b=$('latestApkBtn'),h=$('latestApkHint');b.disabled=true;b.textContent='APK dhoondh rahe hain…';h.textContent='GitHub Releases check ho rahe hain…';try{const r=await fetch('/api/releases?t='+Date.now(),{cache:'no-store',headers:builderHeaders()});if(!r.ok)throw Error('Release list load nahi hui');const releases=await r.json();const release=releases.find(x=>(x.assets||[]).some(a=>a.name.toLowerCase().endsWith('.apk')));const apk=release&&(release.assets||[]).find(a=>a.name.toLowerCase().endsWith('.apk'));if(!apk){h.textContent='Abhi APK available nahi hai. Pehle Android Build successful hona zaroori hai.';return;}h.textContent='APK mil gaya: '+apk.name;window.location.href=apk.browser_download_url;}catch(e){h.textContent='Download link load nahi hua: '+e.message;}finally{b.disabled=false;b.textContent='⬇ Download Latest APK';}}
 let pendingDelete={id:null,button:null};
@@ -359,11 +359,11 @@ const builderDeviceId=(()=>{let id=localStorage.getItem('myAppBuilderDeviceId');
  try {
   const hash=new URLSearchParams(location.hash.replace(/^#/,''));
   const token=hash.get('mi_token');
-  if(token){sessionStorage.setItem('miAssistantFirebaseToken',token);history.replaceState(null,'',location.pathname+location.search);}
+  if(token){sessionStorage.removeItem('miAssistantFirebaseToken');sessionStorage.setItem('miAssistantSupabaseToken',token);history.replaceState(null,'',location.pathname+location.search);}
  } catch(e) {}
 })();
 function builderHeaders(extra={}) {
- const token=sessionStorage.getItem('miAssistantFirebaseToken')||'';
+ const token=sessionStorage.getItem('miAssistantSupabaseToken')||'';
  return {'X-Builder-Id':builderDeviceId,...(token?{Authorization:'Bearer '+token}:{}),...extra};
 }
 async function fetchApps(){
