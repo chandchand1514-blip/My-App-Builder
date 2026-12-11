@@ -314,6 +314,7 @@ jobs:
           import android.content.Intent;
           import android.net.Uri;
           import android.app.Activity;
+          import android.app.DownloadManager;
           import android.os.Build;
           import android.os.Environment;
           import android.provider.MediaStore;
@@ -399,6 +400,24 @@ jobs:
                       context.startActivity(intent);
                   });
                   return "installing";
+              }
+              @JavascriptInterface public long enqueueDownload(String url, String filename, String mimeType) throws Exception {
+                  Uri parsed = Uri.parse(url == null ? "" : url);
+                  String host = parsed.getHost() == null ? "" : parsed.getHost().toLowerCase();
+                  if (!"https".equalsIgnoreCase(parsed.getScheme())) throw new Exception("Secure HTTPS download link required.");
+                  if (!(host.equals("github.com") || host.endsWith(".github.com") || host.equals("objects.githubusercontent.com") || host.equals("release-assets.githubusercontent.com"))) throw new Exception("APK download host is not approved.");
+                  String clean = filename == null ? "MI_Assistant.apk" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                  if (clean.isEmpty()) clean = "MI_Assistant.apk";
+                  DownloadManager.Request request = new DownloadManager.Request(parsed);
+                  request.setTitle(clean);
+                  request.setDescription("MI Assistant — APK Downloads");
+                  request.setMimeType(mimeType == null || mimeType.isEmpty() ? "application/vnd.android.package-archive" : mimeType);
+                  request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                  request.setAllowedOverMetered(true);
+                  request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "MI Assistant/" + clean);
+                  DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+                  if (manager == null) throw new Exception("Android Download Manager is unavailable.");
+                  return manager.enqueue(request);
               }
           }
           """
