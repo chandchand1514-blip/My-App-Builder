@@ -56,6 +56,8 @@ jobs:
           SOURCE_BRANCH: ${{ github.event.client_payload.config.sourceBranch || github.event.client_payload.sourceBranch }}
           SOURCE_REPO_TOKEN: ${{ secrets.STAFF_SOURCE_TOKEN }}
           SOURCE_ARCHIVE_URL: ${{ github.event.client_payload.config.sourceArchiveUrl || github.event.client_payload.sourceArchiveUrl }}
+          MI_ASSISTANT_SUPABASE_URL: ${{ github.event.client_payload.config.miAssistantSupabaseUrl || '' }}
+          MI_ASSISTANT_SUPABASE_PUBLISHABLE_KEY: ${{ github.event.client_payload.config.miAssistantSupabasePublishableKey || '' }}
         run: |
           python3 - <<'PY'
           import json, os, re, sys
@@ -208,6 +210,15 @@ jobs:
             if [ -f /tmp/app-source/package.json ]; then
               cd /tmp/app-source
               npm install --no-audit --no-fund
+              if [ "$SOURCE_REPO" = "chandchand1514-blip/mi-assistant-app" ] && [ "$SOURCE_BRANCH" = "supabase-unified-auth" ]; then
+                if [ -z "$MI_ASSISTANT_SUPABASE_URL" ] || [ -z "$MI_ASSISTANT_SUPABASE_PUBLISHABLE_KEY" ]; then
+                  echo "MI Assistant Supabase build configuration is missing."
+                  exit 1
+                fi
+                export VITE_SUPABASE_URL="$MI_ASSISTANT_SUPABASE_URL"
+                export VITE_SUPABASE_PUBLISHABLE_KEY="$MI_ASSISTANT_SUPABASE_PUBLISHABLE_KEY"
+                echo "Building MI Assistant with its configured Supabase project."
+              fi
               npm run build --if-present
               cd "$GITHUB_WORKSPACE/generated"
             fi
