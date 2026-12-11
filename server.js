@@ -498,6 +498,10 @@ async function buildHandler(req, res) {
     themeColor: /^#[0-9a-fA-F]{6}$/.test(p.themeColor || '') ? p.themeColor : '#071a33',
     splashColor: /^#[0-9a-fA-F]{6}$/.test(p.splashColor || '') ? p.splashColor : '#071a33',
     splashDuration: [1500,2500,3000,4000].includes(Number(p.splashDuration)) ? Number(p.splashDuration) : 2500,
+    splashImageSize: Math.max(10, Math.min(100, Number.parseInt(p.splashImageSize, 10) || 70)),
+    splashImageX: Math.max(-50, Math.min(50, Number.parseInt(p.splashImageX, 10) || 0)),
+    splashImageY: Math.max(-50, Math.min(50, Number.parseInt(p.splashImageY, 10) || 0)),
+    splashImageFit: ['contain','cover','fill'].includes(String(p.splashImageFit || '').toLowerCase()) ? String(p.splashImageFit).toLowerCase() : 'contain',
     statusBar: p.statusBar === 'dark' ? 'dark' : 'light',
     buildId: /^build-[a-zA-Z0-9-]{8,80}$/.test(String(p.buildId || '')) ? String(p.buildId) : 'build-' + crypto.randomUUID()
   };
