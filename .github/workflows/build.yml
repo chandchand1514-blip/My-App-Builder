@@ -692,45 +692,53 @@ jobs:
             rm -f generated/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
           fi
           mkdir -p generated/android/app/src/main/res/drawable generated/android/app/src/main/res/drawable-nodpi
+          # Use a dedicated, fully transparent Android 12 system-splash icon.
+          # Do not reuse Capacitor's generated splash resource name: Android may
+          # otherwise resolve a template drawable and briefly display its mark.
+          convert -size 432x432 xc:none PNG32:generated/android/app/src/main/res/drawable/mi_transparent_splash.png
+          cp generated/android/app/src/main/res/drawable/mi_transparent_splash.png generated/android/app/src/main/res/drawable-nodpi/mi_transparent_splash.png
           if [ -f /tmp/custom-splash ]; then
-            # Keep a full-resolution, full-screen image resource in the APK.
-            # Android 12's system splash only supports a centered icon, so the
-            # actual full-frame image is shown by the native Activity overlay below.
+            # Keep the user's full-resolution image for the native full-screen overlay.
             SPLASH_BG="$(python3 -c 'import json; print(json.load(open("generated/build-options.json")).get("splashColor", "#071a33"))')"
             convert /tmp/custom-splash -auto-orient -resize '1080x1920>' -background "$SPLASH_BG" -gravity center -extent 1080x1920 generated/android/app/src/main/res/drawable-nodpi/splash_full.png
-            # A fully transparent native splash icon prevents Android from showing
-            # the default Capacitor launcher mark inside its white rounded tile.
-            convert -size 432x432 xc:none PNG32:generated/android/app/src/main/res/drawable/splash.png
-            cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
           else
-            # No uploaded splash: use a transparent system splash icon and no
-            # overlay, leaving a clean blank launch frame with no app branding.
-            convert -size 432x432 xc:none PNG32:generated/android/app/src/main/res/drawable/splash.png
-            cp generated/android/app/src/main/res/drawable/splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
-            # Keep a transparent placeholder so MainActivity's resource reference compiles even when no custom image is selected.
-            cp generated/android/app/src/main/res/drawable-nodpi/splash.png generated/android/app/src/main/res/drawable-nodpi/splash_full.png
+            # No custom splash image: show only the configured plain background.
+            cp generated/android/app/src/main/res/drawable-nodpi/mi_transparent_splash.png generated/android/app/src/main/res/drawable-nodpi/splash_full.png
           fi
-          # Android 12+ uses the platform SplashScreen API before the Capacitor
-          # WebView starts. Point that native launch screen at the uploaded image.
+          # Keep Capacitor's plugin resource transparent as well.
+          cp generated/android/app/src/main/res/drawable/mi_transparent_splash.png generated/android/app/src/main/res/drawable/splash.png
+          cp generated/android/app/src/main/res/drawable-nodpi/mi_transparent_splash.png generated/android/app/src/main/res/drawable-nodpi/splash.png
+          # Android 12+ reads the launch Activity theme before the WebView exists.
+          # Override both the animated icon and branding image in every qualifier.
           python3 - <<'PY'
-          import glob,xml.etree.ElementTree as ET
-          for path in glob.glob("generated/android/app/src/main/res/values*/styles.xml"):
+          import glob,json,os,xml.etree.ElementTree as ET
+          res="generated/android/app/src/main/res"
+          bg=str(json.load(open("generated/build-options.json",encoding="utf-8")).get("splashColor","#071a33"))
+          paths=glob.glob(res+"/values*/styles.xml")
+          if not paths:
+            raise SystemExit("No Android styles.xml found; cannot suppress system splash logo")
+          changed_launch=False
+          for path in paths:
             try:
               doc=ET.parse(path); changed=False
               for style in doc.getroot().findall("style"):
                 if style.get("name") not in ("AppTheme.NoActionBar","AppTheme.NoActionBarLaunch"):
                   continue
                 for name,value in {
-                  "android:windowSplashScreenAnimatedIcon":"@drawable/splash",
-                  "android:windowSplashScreenIconBackgroundColor":str(__import__("json").load(open("generated/build-options.json",encoding="utf-8")).get("splashColor","#071a33")),
-                  "android:windowSplashScreenBackground":str(__import__("json").load(open("generated/build-options.json",encoding="utf-8")).get("splashColor","#071a33"))
+                  "android:windowSplashScreenAnimatedIcon":"@drawable/mi_transparent_splash",
+                  "android:windowSplashScreenBrandingImage":"@drawable/mi_transparent_splash",
+                  "android:windowSplashScreenIconBackgroundColor":bg,
+                  "android:windowSplashScreenBackground":bg
                 }.items():
                   item=next((x for x in style.findall("item") if x.get("name")==name),None)
                   if item is None: item=ET.SubElement(style,"item",{"name":name})
                   if item.text!=value: item.text=value; changed=True
+                if style.get("name")=="AppTheme.NoActionBarLaunch": changed_launch=True
               if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
             except ET.ParseError as e:
-              raise SystemExit("Could not configure Android 12 splash resources: "+str(e))
+              raise SystemExit("Could not configure Android system splash resources: "+str(e))
+          if not changed_launch:
+            raise SystemExit("Capacitor launch theme AppTheme.NoActionBarLaunch was not found")
           PY
 
       - name: Add full-screen image splash without platform text
