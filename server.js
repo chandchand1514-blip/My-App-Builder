@@ -513,44 +513,66 @@ async function buildHandler(req, res) {
   let sourceArchiveKey = '';
   try {
     if (sourceRepo) {
-      const sourceHeaders = {
-        Accept: 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'My-App-Builder'
-      };
-      if (sourceRepoToken) sourceHeaders.Authorization = 'Bearer ' + sourceRepoToken;
-      // Check repository visibility and branch access separately so GitHub's
-      // private-repository 404 does not look like an unexplained archive failure.
-      const repoApi = 'https://api.github.com/repos/' + sourceRepo;
-      try {
-        await axios.get(repoApi, { headers: sourceHeaders, timeout: 20000 });
-      } catch (checkError) {
-        const status = checkError.response?.status || 0;
-        if (status === 404) throw new Error('GitHub repository not found or token cannot access it. Check owner/repository and grant this token access to that exact private repository with Contents: Read-only.');
-        if (status === 401) throw new Error('GitHub token is invalid or expired. Create a new fine-grained token for this repository.');
-        if (status === 403) throw new Error('GitHub denied access. Check token repository selection and Contents: Read-only permission.');
-        throw checkError;
-      }
-      try {
-        await axios.get(repoApi + '/branches/' + encodeURIComponent(sourceBranch || 'main'), {
-          headers: sourceHeaders, timeout: 20000
-        });
-      } catch (branchError) {
-        if (branchError.response?.status === 404) {
-          throw new Error('Repository is accessible, but branch "' + sourceBranch + '" was not found. Check the Source Branch field (for example: main or google-only-login).');
+      const branch = sourceBranch || 'main';
+      let archiveResponse;
+      if (sourceRepoToken) {
+        // Private repositories require a user-supplied token. Use the GitHub API
+        // so the token is sent only to GitHub and never enters the build payload.
+        const sourceHeaders = {
+          Authorization: 'Bearer ' + sourceRepoToken,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'My-App-Builder'
+        };
+        const repoApi = 'https://api.github.com/repos/' + sourceRepo;
+        try {
+          await axios.get(repoApi, { headers: sourceHeaders, timeout: 20000 });
+        } catch (checkError) {
+          const status = checkError.response?.status || 0;
+          if (status === 404) throw new Error('GitHub repository not found or this token cannot access it. Check owner/repository and give the token access to this private repository with Contents: Read-only.');
+          if (status === 401) throw new Error('GitHub token is invalid or expired. Create a new fine-grained token for this repository.');
+          if (status === 403) throw new Error('GitHub denied this private-repository token. Check repository selection and Contents: Read-only permission.');
+          throw checkError;
         }
-        throw branchError;
-      }
-      const archiveResponse = await axios.get(
-        repoApi + '/tarball/' + encodeURIComponent(sourceBranch || 'main'),
-        {
+        try {
+          await axios.get(repoApi + '/branches/' + encodeURIComponent(branch), {
+            headers: sourceHeaders, timeout: 20000
+          });
+        } catch (branchError) {
+          if (branchError.response?.status === 404) {
+            throw new Error('Repository is accessible, but branch "' + branch + '" was not found. Check the Source Branch field.');
+          }
+          throw branchError;
+        }
+        archiveResponse = await axios.get(repoApi + '/tarball/' + encodeURIComponent(branch), {
           headers: sourceHeaders,
           responseType: 'arraybuffer',
           maxContentLength: BUILD_SOURCE_MAX_BYTES,
           maxBodyLength: BUILD_SOURCE_MAX_BYTES,
           timeout: 90000
+        });
+      } else {
+        // Public repositories must work without a personal access token.
+        // Download from codeload.github.com directly to avoid unauthenticated
+        // GitHub REST API rate limits being misreported as a token permission error.
+        const repoPath = sourceRepo.split('/').map(encodeURIComponent).join('/');
+        const branchPath = branch.split('/').map(encodeURIComponent).join('/');
+        const archiveUrl = 'https://codeload.github.com/' + repoPath + '/tar.gz/refs/heads/' + branchPath;
+        try {
+          archiveResponse = await axios.get(archiveUrl, {
+            headers: { 'User-Agent': 'My-App-Builder' },
+            responseType: 'arraybuffer',
+            maxContentLength: BUILD_SOURCE_MAX_BYTES,
+            maxBodyLength: BUILD_SOURCE_MAX_BYTES,
+            timeout: 90000
+          });
+        } catch (publicArchiveError) {
+          if (publicArchiveError.response?.status === 404) {
+            throw new Error('Public GitHub repository ya branch nahi mila. Repository ko Public rakhein aur Source Branch ka exact naam dein.');
+          }
+          throw publicArchiveError;
         }
-      );
+      }
       const archive = Buffer.isBuffer(archiveResponse.data) ? archiveResponse.data : Buffer.from(archiveResponse.data);
       if (!archive.length || archive.length > BUILD_SOURCE_MAX_BYTES) {
         return res.status(413).json({ success: false, error: 'GitHub source archive 120 MB se badi hai' });
