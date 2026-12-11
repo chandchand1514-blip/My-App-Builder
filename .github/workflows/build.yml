@@ -902,11 +902,21 @@ jobs:
           else
             TASK="assembleDebug"
           fi
-          # Maven Central occasionally rate-limits GitHub-hosted runners (HTTP 429).
-          # Retry dependency resolution with reduced parallelism before failing.
+          # Use Google's Maven Central mirror first to avoid Maven Central HTTP 429s.
+          cat > "$GITHUB_WORKSPACE/gradle-maven-mirror.init.gradle" <<'GRADLE'
+          allprojects {
+              repositories {
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                  }
+              }
+          }
+          GRADLE
+          # Retry transient dependency resolution failures with reduced parallelism.
           for attempt in 1 2 3; do
             echo "Android Gradle build attempt ${attempt}/3"
-            if ./gradlew --no-daemon --max-workers=2 "${TASK}"; then
+            if ./gradlew --no-daemon --max-workers=2 --init-script "$GITHUB_WORKSPACE/gradle-maven-mirror.init.gradle" "${TASK}"; then
               exit 0
             fi
             if [ "${attempt}" -lt 3 ]; then
