@@ -511,6 +511,7 @@ async function buildHandler(req, res) {
   const dispatchPayload = { buildId, config };
 
   let sourceArchiveKey = '';
+  let buildRequestStage = 'source archive';
   try {
     if (sourceRepo) {
       const branch = sourceBranch || 'main';
@@ -583,6 +584,7 @@ async function buildHandler(req, res) {
       config.sourceArchiveUrl = (process.env.BUILDER_PUBLIC_URL || 'https://my-app-builder-82nd.onrender.com') + '/api/build-source/' + sourceArchiveKey;
     }
 
+    buildRequestStage = 'GitHub Actions dispatch';
     await axios.post(
       `https://api.github.com/repos/${process.env.GITHUB_REPO}/dispatches`,
       { event_type: 'build-app', client_payload: dispatchPayload },
@@ -600,7 +602,7 @@ async function buildHandler(req, res) {
     if (sourceArchiveKey) buildSources.delete(sourceArchiveKey);
     const githubStatus = error.response?.status || 0;
     const githubMessage = String(error.response?.data?.message || error.message || 'Unknown GitHub API error').slice(0, 240);
-    console.error('GitHub build request failed:', githubStatus || 'network', sourceRepo ? 'source/dispatch request' : 'dispatch request');
+    console.error('GitHub build request failed:', JSON.stringify({ stage: buildRequestStage, status: githubStatus || null, code: error.code || null, message: String(error.message || 'Unknown error').slice(0, 240), sourceRepo: sourceRepo || null, sourceBranch: sourceBranch || null }));
     let hint = '';
     if (sourceRepo && (githubStatus === 401 || githubStatus === 403 || githubStatus === 404)) {
       hint = ' Private repository ke liye usi repository ka Contents: Read-only token dein; public repository ke liye token khaali chhod sakte hain.';
