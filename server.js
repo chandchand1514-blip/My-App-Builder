@@ -508,7 +508,18 @@ async function buildHandler(req, res) {
   const buildId = payload.buildId;
   const config = { ...payload };
   delete config.buildId;
-  const dispatchPayload = { buildId, config };
+  const dispatchConfig = { ...config };
+  // Supply the public MI Assistant Supabase client config only to its own APK build.
+  if (sourceRepo === 'chandchand1514-blip/mi-assistant-app' && sourceBranch === 'supabase-unified-auth') {
+    const miSupabaseUrl = String(process.env.MI_ASSISTANT_SUPABASE_URL || '').trim();
+    const miSupabaseKey = String(process.env.MI_ASSISTANT_SUPABASE_PUBLISHABLE_KEY || '').trim();
+    if (!miSupabaseUrl || !miSupabaseKey) {
+      return res.status(503).json({ success:false, error:'MI Assistant APK ke Supabase build variables configured nahi hain.' });
+    }
+    dispatchConfig.miAssistantSupabaseUrl = miSupabaseUrl;
+    dispatchConfig.miAssistantSupabasePublishableKey = miSupabaseKey;
+  }
+  const dispatchPayload = { buildId, config: dispatchConfig };
 
   let sourceArchiveKey = '';
   let buildRequestStage = 'source archive';
