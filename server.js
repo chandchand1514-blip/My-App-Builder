@@ -459,7 +459,7 @@ async function buildHandler(req, res) {
   const appUrl = String(p.appUrl || '').trim();
   const sourceRepo = String(p.sourceRepo || '').trim();
   const sourceBranch = String(p.sourceBranch || 'main').trim();
-  const sourceRepoToken = String(p.sourceRepoToken || '').trim();
+  let sourceRepoToken = String(p.sourceRepoToken || '').trim();
   if (sourceRepoToken && (sourceRepoToken.length < 20 || sourceRepoToken.length > 500 || /\s/.test(sourceRepoToken))) {
     return res.status(400).json({ success: false, error: 'GitHub Access Token format sahi nahi hai' });
   }
@@ -516,6 +516,27 @@ async function buildHandler(req, res) {
     if (sourceRepo) {
       const branch = sourceBranch || 'main';
       let archiveResponse;
+      // A stale token may remain in a previously saved Builder form. Always
+      // try the public codeload endpoint first so public repositories never
+      // depend on a personal access token, even when an old token is present.
+      if (sourceRepoToken) {
+        const repoPath = sourceRepo.split('/').map(encodeURIComponent).join('/');
+        const branchPath = branch.split('/').map(encodeURIComponent).join('/');
+        const publicArchiveUrl = 'https://codeload.github.com/' + repoPath + '/tar.gz/refs/heads/' + branchPath;
+        try {
+          archiveResponse = await axios.get(publicArchiveUrl, {
+            headers: { 'User-Agent': 'My-App-Builder' },
+            responseType: 'arraybuffer',
+            maxContentLength: BUILD_SOURCE_MAX_BYTES,
+            maxBodyLength: BUILD_SOURCE_MAX_BYTES,
+            timeout: 90000
+          });
+          sourceRepoToken = '';
+        } catch (publicProbeError) {
+          if (publicProbeError.response?.status !== 404) throw publicProbeError;
+          // A 404 can mean a private repo; continue with the supplied token.
+        }
+      }
       if (sourceRepoToken) {
         // Private repositories require a user-supplied token. Use the GitHub API
         // so the token is sent only to GitHub and never enters the build payload.
@@ -552,7 +573,7 @@ async function buildHandler(req, res) {
           maxBodyLength: BUILD_SOURCE_MAX_BYTES,
           timeout: 90000
         });
-      } else {
+      } else if (!archiveResponse) {
         // Public repositories must work without a personal access token.
         // Download from codeload.github.com directly to avoid unauthenticated
         // GitHub REST API rate limits being misreported as a token permission error.
