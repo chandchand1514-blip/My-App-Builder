@@ -593,7 +593,7 @@ jobs:
           # Android theme variant. Capacitor StatusBar also applies them at runtime.
           theme_color=str(p.get("themeColor","#071a33"))
           status_color=theme_color if p.get("statusBarMode","match")=="match" else str(p.get("statusBarColor",theme_color))
-          navigation_color=theme_color if p.get("navigationBarMode","match")=="match" else str(p.get("navigationBarColor",theme_color))
+          navigation_color=str(p.get("splashColor",theme_color))
           dark_icons=str(p.get("statusBar","light")).lower()=="dark"
           for path in glob.glob("generated/android/app/src/main/res/values*/styles.xml"):
             try:
