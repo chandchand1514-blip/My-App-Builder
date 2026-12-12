@@ -377,6 +377,68 @@ jobs:
                   context.startActivity(Intent.createChooser(intent, "Share PDF"));
                   return "shared";
               }
+              @JavascriptInterface public String enqueueApkDownload(String url, String filename, String authorization) throws Exception {
+                  if (url == null || !(url.startsWith("https://"))) throw new Exception("Secure APK download URL required.");
+                  String clean = filename == null ? "MI_Assistant.apk" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                  if (!clean.toLowerCase().endsWith(".apk")) clean += ".apk";
+                  android.app.DownloadManager.Request request = new android.app.DownloadManager.Request(Uri.parse(url));
+                  request.setTitle(clean);
+                  request.setDescription("MI Assistant mein APK download ho raha hai");
+                  request.setMimeType("application/vnd.android.package-archive");
+                  request.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                  request.setAllowedOverMetered(true);
+                  request.setAllowedOverRoaming(false);
+                  request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, clean);
+                  if (authorization != null && !authorization.trim().isEmpty()) request.addRequestHeader("Authorization", authorization.trim());
+                  android.app.DownloadManager manager = (android.app.DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+                  if (manager == null) throw new Exception("Android Download Manager available nahi hai.");
+                  return Long.toString(manager.enqueue(request));
+              }
+              @JavascriptInterface public String getApkDownloadStatus(String downloadId) throws Exception {
+                  long id;
+                  try { id = Long.parseLong(downloadId); } catch (Exception e) { throw new Exception("Invalid download ID."); }
+                  android.app.DownloadManager manager = (android.app.DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+                  android.app.DownloadManager.Query query = new android.app.DownloadManager.Query().setFilterById(id);
+                  android.database.Cursor cursor = manager.query(query);
+                  if (cursor == null) return new org.json.JSONObject().put("status", "missing").toString();
+                  try {
+                      if (!cursor.moveToFirst()) return new org.json.JSONObject().put("status", "missing").toString();
+                      int state = cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS));
+                      long downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+                      long total = cursor.getLong(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+                      int reason = cursor.getInt(cursor.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON));
+                      String status = state == android.app.DownloadManager.STATUS_SUCCESSFUL ? "success" :
+                          state == android.app.DownloadManager.STATUS_FAILED ? "failed" :
+                          state == android.app.DownloadManager.STATUS_PAUSED ? "paused" :
+                          state == android.app.DownloadManager.STATUS_RUNNING ? "running" : "pending";
+                      return new org.json.JSONObject().put("status", status).put("downloaded", downloaded)
+                          .put("total", total).put("progress", total > 0 ? Math.max(0, Math.min(100, (int)(downloaded * 100 / total))) : 0)
+                          .put("reason", reason).toString();
+                  } finally { cursor.close(); }
+              }
+              @JavascriptInterface public String installDownloadedApk(String downloadId) throws Exception {
+                  long id;
+                  try { id = Long.parseLong(downloadId); } catch (Exception e) { throw new Exception("Invalid download ID."); }
+                  android.app.DownloadManager manager = (android.app.DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+                  Uri uri = manager.getUriForDownloadedFile(id);
+                  if (uri == null) throw new Exception("APK download abhi complete nahi hua.");
+                  if (Build.VERSION.SDK_INT >= 26 && !context.getPackageManager().canRequestPackageInstalls()) {
+                      ((Activity)context).runOnUiThread(() -> {
+                          Intent settings = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                              Uri.parse("package:" + context.getPackageName()));
+                          settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          context.startActivity(settings);
+                      });
+                      return "permission_required";
+                  }
+                  ((Activity)context).runOnUiThread(() -> {
+                      Intent intent = new Intent(Intent.ACTION_VIEW);
+                      intent.setDataAndType(uri, "application/vnd.android.package-archive");
+                      intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                      context.startActivity(intent);
+                  });
+                  return "installing";
+              }
               private File apkFile(String filename) throws Exception {
                   String clean = filename == null ? "MIC_App.apk" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
                   if (!clean.toLowerCase().endsWith(".apk")) clean += ".apk";
