@@ -615,10 +615,18 @@ jobs:
                   if item is None: item=ET.SubElement(style,"item",{"name":name})
                   if item.text!=value: item.text=value; changed=True
                 if style.get("name")=="AppTheme.NoActionBarLaunch":
-                  item=next((x for x in style.findall("item") if x.get("name")=="android:background"),None)
-                  if item is None: item=ET.SubElement(style,"item",{"name":"android:background"})
-                  launch_background="@drawable/splash" if p.get("splashImageUrl") else str(p.get("splashColor","#071a33"))
-                  if item.text!=launch_background: item.text=launch_background; changed=True
+                  # During splash, all system areas must use the splash colour;
+                  # the regular app theme is restored after the splash duration.
+                  launch_values={
+                    "android:background":"@drawable/splash" if p.get("splashImageUrl") else str(p.get("splashColor","#071a33")),
+                    "android:statusBarColor":str(p.get("splashColor","#071a33")),
+                    "android:navigationBarColor":str(p.get("splashColor","#071a33")),
+                    "android:navigationBarDividerColor":str(p.get("splashColor","#071a33"))
+                  }
+                  for name,value in launch_values.items():
+                    item=next((x for x in style.findall("item") if x.get("name")==name),None)
+                    if item is None: item=ET.SubElement(style,"item",{"name":name})
+                    if item.text!=value: item.text=value; changed=True
               if changed: doc.write(path,encoding="utf-8",xml_declaration=True)
             except ET.ParseError as e:
               raise SystemExit("Could not safely update Android theme "+path+": "+str(e))
@@ -748,8 +756,10 @@ jobs:
           p=json.load(open("generated/build-options.json",encoding="utf-8"))
           theme=str(p.get("themeColor","#071a33"))
           splash=str(p.get("splashColor","#071a33"))
-          top=theme if p.get("statusBarMode","match")=="match" else str(p.get("statusBarColor",theme))
-          bottom=splash if p.get("navigationBarMode","match")=="match" else str(p.get("navigationBarColor",splash))
+          # Keep the splash colour edge-to-edge only while the splash is visible.
+          # Once it closes, both system bars return to the app theme colour.
+          top=theme
+          bottom=theme
           duration=int(p.get("splashDuration",2500) or 2500)
           image_size=max(10,min(100,int(p.get("splashImageSize",70) or 70)))
           image_x=max(-50,min(50,int(p.get("splashImageX",0) or 0)))
