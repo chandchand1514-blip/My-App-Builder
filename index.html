@@ -200,6 +200,7 @@ body>.wrap,main.wrap{height:auto!important;min-height:100dvh!important;max-heigh
   </div>
   <div class="color-setting-card splash-bg-color"><label>Background Colour</label><div class="color-editor" data-color-editor="splashColor"><button type="button" class="color-chip" aria-label="Splash background colour choose karein"></button><div class="color-editor-main"><div class="color-editor-top"><strong>Background shade</strong><span class="hint">HEX code</span></div><input class="color-hex" aria-label="Background colour HEX" value="#071A33" maxlength="7" spellcheck="false"><div class="color-swatches"></div></div><input id="splashColor" class="color-native-source" type="color" value="#071a33" tabindex="-1" aria-hidden="true"></div></div>
 </div>
+  <div class="hint">Plain ya ek-jaise rang ke background par best result. Alag-alag rang wale background poori tarah remove nahi ho sakte.</div>
   <div class="hint">Preview approximate hai. Final placement APK build ke waqt native screen par apply hogi.</div>
 </div></div>
 
@@ -342,7 +343,7 @@ $('removeSplashBackground').addEventListener('click',async()=>{
    while(head<tail){const index=queue[head++],p=index*4,dr=px[p]-sr,dg=px[p+1]-sg,db=px[p+2]-sb;
     if(dr*dr+dg*dg+db*db>thresholdSq)continue;
     px[p+3]=0;const x=index%w,y=(index/w)|0;
-    const add=n=>{if(n>=0&&n<total&&!visited[n]){visited[n]=1;queue[tail++]=n;}};
+    const add=n=>{if(n>=0&&n<total&&!visited[n]){const q=n*4,rr=px[q]-sr,gg=px[q+1]-sg,bb=px[q+2]-sb;if(rr*rr+gg*gg+bb*bb<=thresholdSq){visited[n]=1;queue[tail++]=n;}}};
     if(x>0)add(index-1);if(x<w-1)add(index+1);if(y>0)add(index-w);if(y<h-1)add(index+w);
    }
   }
