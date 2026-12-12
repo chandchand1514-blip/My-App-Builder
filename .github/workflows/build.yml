@@ -378,7 +378,7 @@ jobs:
                   return "shared";
               }
               @JavascriptInterface public String enqueueApkDownload(String url, String filename, String authorization) throws Exception {
-                  if (url == null || !(url.startsWith("https://"))) throw new Exception("Secure APK download URL required.");
+                  if (url == null || !(url.startsWith("https://")) || !"github.com".equalsIgnoreCase(Uri.parse(url).getHost())) throw new Exception("APK download sirf trusted GitHub Releases se allowed hai.");
                   String clean = filename == null ? "MI_Assistant.apk" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
                   if (!clean.toLowerCase().endsWith(".apk")) clean += ".apk";
                   android.app.DownloadManager.Request request = new android.app.DownloadManager.Request(Uri.parse(url));
