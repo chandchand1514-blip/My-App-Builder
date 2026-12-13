@@ -48,17 +48,25 @@ function fromSupabase(row) {
   return { id: row.id, ownerId: row.owner_id, buildId: row.build_id, appName: row.app_name, packageName: row.package_name,
     config: row.config || {}, sourceRepoToken: decryptStoredToken(row.source_repo_token), createdAt: row.created_at };
 }
-async function listOwnedApps(ownerId) {
+function normalizeOwnerIds(ownerIds) {
+  const values = Array.isArray(ownerIds) ? ownerIds : [ownerIds];
+  return [...new Set(values.map(value => String(value || '').trim()).filter(value => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)))];
+}
+async function listOwnedApps(ownerIds) {
+  const ids = normalizeOwnerIds(ownerIds);
+  if (!ids.length) return [];
   const db = supabaseConfig();
   const response = await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
-    headers: db.headers, params: { select: '*', owner_id: 'eq.' + ownerId, order: 'created_at.desc', limit: 100 }, timeout: 15000
+    headers: db.headers, params: { select: '*', owner_id: 'in.(' + ids.join(',') + ')', order: 'created_at.desc', limit: 100 }, timeout: 15000
   });
   return (response.data || []).map(fromSupabase);
 }
-async function findOwnedApp(ownerId, id) {
+async function findOwnedApp(ownerIds, id) {
+  const ids = normalizeOwnerIds(ownerIds);
+  if (!ids.length) return null;
   const db = supabaseConfig();
   const response = await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
-    headers: db.headers, params: { select: '*', id: 'eq.' + id, owner_id: 'eq.' + ownerId, limit: 1 }, timeout: 15000
+    headers: db.headers, params: { select: '*', id: 'eq.' + id, owner_id: 'in.(' + ids.join(',') + ')', limit: 1 }, timeout: 15000
   });
   return response.data?.[0] ? fromSupabase(response.data[0]) : null;
 }
@@ -70,10 +78,12 @@ async function saveOwnedApp(record) {
     created_at: record.createdAt
   }, { headers: { ...db.headers, Prefer: 'return=minimal' }, timeout: 15000 });
 }
-async function deleteOwnedApp(ownerId, id) {
+async function deleteOwnedApp(ownerIds, id) {
+  const ids = normalizeOwnerIds(ownerIds);
+  if (!ids.length) return;
   const db = supabaseConfig();
   await axios.delete(db.url + '/rest/v1/' + SUPABASE_TABLE, {
-    headers: db.headers, params: { id: 'eq.' + id, owner_id: 'eq.' + ownerId }, timeout: 15000
+    headers: db.headers, params: { id: 'eq.' + id, owner_id: 'in.(' + ids.join(',') + ')' }, timeout: 15000
   });
 }
 function verifyLegacyMiAssistantBridgeToken(token) {
@@ -88,6 +98,28 @@ function verifyLegacyMiAssistantBridgeToken(token) {
   if (claims.iss !== 'mi-assistant' || !claims.sub || !claims.email || claims.email_verified !== true ||
       !Number.isFinite(claims.exp) || claims.exp <= Math.floor(Date.now() / 1000)) throw new Error('Legacy bridge token expired or invalid');
   return claims;
+}
+async function resolveEmailOwnerIds(email, currentUserId) {
+  const db = supabaseConfig();
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const ids = new Set(normalizeOwnerIds(currentUserId));
+  if (!normalizedEmail) return [...ids];
+  // Resolve every verified Supabase identity for this exact email. This keeps
+  // older saved builds visible after an auth/account migration without moving
+  // or deleting their original database rows.
+  for (let page = 1; page <= 20; page++) {
+    const response = await axios.get(db.url + '/auth/v1/admin/users', {
+      headers: db.headers, params: { page, per_page: 1000 }, timeout: 15000
+    });
+    const users = response.data?.users || [];
+    for (const user of users) {
+      const userEmail = String(user.email || '').trim().toLowerCase();
+      const verified = Boolean(user.email_confirmed_at || user.confirmed_at || user.app_metadata?.provider === 'google');
+      if (user.id && userEmail === normalizedEmail && verified) ids.add(user.id);
+    }
+    if (users.length < 1000) break;
+  }
+  return [...ids];
 }
 async function resolveLegacyBridgeOwner(claims) {
   const db = supabaseConfig();
@@ -120,7 +152,7 @@ async function requireBuilderDevice(req, res, next) {
       return res.status(401).json({ success: false, error: 'Login session invalid. MI Assistant se dobara open karein.' });
     }
     // Verify the actual Supabase access token against the same Supabase project.
-    // Never create or select a different account by email: owner_id is the auth.users UUID.
+    // The verified email resolves the set of Supabase UUIDs belonging to this identity.
     const db = supabaseConfig();
     try {
       const verified = await axios.get(db.url + '/auth/v1/user', {
@@ -135,6 +167,12 @@ async function requireBuilderDevice(req, res, next) {
       }
       req.builderId = user.id;
       req.builderUser = { uid: user.id, email, displayName: user.user_metadata?.full_name || user.user_metadata?.name || email.split('@')[0] };
+      try {
+        req.builderOwnerIds = await resolveEmailOwnerIds(email, user.id);
+      } catch (identityLookupError) {
+        console.warn('Email identity lookup fell back to current Supabase user:', String(identityLookupError.message || 'lookup failed').slice(0, 160));
+        req.builderOwnerIds = [user.id];
+      }
       return next();
     } catch (supabaseTokenError) {
       // Keep the existing production app working until its migration branch is promoted.
@@ -142,7 +180,13 @@ async function requireBuilderDevice(req, res, next) {
       const claims = verifyLegacyMiAssistantBridgeToken(accessToken);
       const owner = await resolveLegacyBridgeOwner(claims);
       req.builderId = owner.id;
-      req.builderUser = { uid: owner.id, email: owner.email, displayName: owner.name };
+      req.builderUser = { uid: owner.id, email: String(owner.email || claims.email).trim().toLowerCase(), displayName: owner.name };
+      try {
+        req.builderOwnerIds = await resolveEmailOwnerIds(req.builderUser.email, owner.id);
+      } catch (identityLookupError) {
+        console.warn('Legacy email identity lookup fell back to resolved user:', String(identityLookupError.message || 'lookup failed').slice(0, 160));
+        req.builderOwnerIds = [owner.id];
+      }
       return next();
     }
   } catch (error) {
@@ -264,7 +308,7 @@ app.post('/api/upload-image', requireBuilderDevice, async (req, res) => {
 app.get('/api/releases', requireBuilderDevice, async (req, res) => {
   try {
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ error: 'Release service is not configured' });
-    const records = await listOwnedApps(req.builderId);
+    const records = await listOwnedApps(req.builderOwnerIds || req.builderId);
     const headers = { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
     const releases = await Promise.all(records.map(async record => {
       try {
@@ -288,7 +332,7 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
   if (!/^build-[a-zA-Z0-9-]{8,80}$/.test(buildId)) {
     return res.status(400).json({ success: false, error: 'Invalid build ID' });
   }
-  const owned = (await listOwnedApps(req.builderId)).find(item => item.buildId === buildId);
+  const owned = (await listOwnedApps(req.builderOwnerIds || req.builderId)).find(item => item.buildId === buildId);
     if (!owned) return res.status(404).json({ success:false, error:'Yeh build is browser se linked nahi hai.' });
   if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) {
     return res.status(503).json({ success: false, error: 'GitHub build service configured nahi hai' });
@@ -382,7 +426,7 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
 // Deletion is scoped to this browser's locally generated builder ID.
 app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
   try {
-    const owned = await findOwnedApp(req.builderId, req.params.id);
+    const owned = await findOwnedApp(req.builderOwnerIds || req.builderId, req.params.id);
     if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is browser ka nahi hai.' });
     if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
     try {
@@ -393,7 +437,7 @@ app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
     } catch (error) {
       if (error.response?.status !== 404) throw error;
     }
-    await deleteOwnedApp(req.builderId, owned.id);
+    await deleteOwnedApp(req.builderOwnerIds || req.builderId, owned.id);
     res.json({ success:true });
   } catch (error) {
     console.error('Owned app delete failed:', error.response?.status || error.message);
@@ -658,7 +702,7 @@ app.post(['/build', '/api/build', '/build-app'], requireBuilderDevice, buildHand
 
 app.get('/api/apps', requireBuilderDevice, async (req,res) => {
   try {
-    const records=await listOwnedApps(req.builderId);
+    const records=await listOwnedApps(req.builderOwnerIds || req.builderId);
     res.set('Cache-Control','no-store');
     res.json(records.map(x=>({id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt,hasSavedSourceToken:Boolean(x.sourceRepoToken)})));
   } catch(error) {
@@ -668,7 +712,7 @@ app.get('/api/apps', requireBuilderDevice, async (req,res) => {
 });
 app.get('/api/apps/:id', requireBuilderDevice, async (req,res) => {
   try {
-    const x=await findOwnedApp(req.builderId,req.params.id);
+    const x=await findOwnedApp(req.builderOwnerIds || req.builderId,req.params.id);
     if(!x)return res.status(404).json({success:false,error:'App nahi mila.'});
     res.set('Cache-Control','no-store');
     res.json({success:true,app:{id:x.id,buildId:x.buildId,appName:x.appName,packageName:x.packageName,config:x.config,createdAt:x.createdAt},sourceRepoToken:x.sourceRepoToken||''});
