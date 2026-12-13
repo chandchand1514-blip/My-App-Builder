@@ -107,6 +107,10 @@ jobs:
           )
           if is_mi_assistant_live:
               source_repo = ""
+              # Persist the effective mode too: the later build step reads this
+              # JSON file to decide whether to bundle source or load the live URL.
+              p["sourceRepo"] = ""
+              p["sourceBranch"] = "main"
               callback = callback or "miassistant://auth/callback"
               p["callbackUrl"] = callback
               print("MI Assistant build mode: live website URL + native Google OAuth callback.")
