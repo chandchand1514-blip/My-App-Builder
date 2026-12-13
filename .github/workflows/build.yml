@@ -97,6 +97,19 @@ jobs:
               raise SystemExit("Invalid GitHub source branch")
           callback=clean(p.get("callbackUrl"), "", 500)
           app_link=clean(p.get("appLinkUrl"), "", 1000)
+          # MI Assistant uses the live production website in its APK (AppCreator24-style),
+          # while retaining the Capacitor native runtime for its existing Google OAuth
+          # deep-link callback and persistent Supabase session.
+          is_mi_assistant_live = (
+              source_repo == "chandchand1514-blip/mi-assistant-app"
+              and app_id == "com.miassistant.app"
+              and app_url.rstrip("/") == "https://mi-assistant.vercel.app"
+          )
+          if is_mi_assistant_live:
+              source_repo = ""
+              callback = callback or "miassistant://auth/callback"
+              p["callbackUrl"] = callback
+              print("MI Assistant build mode: live website URL + native Google OAuth callback.")
           if callback:
               from urllib.parse import urlparse
               u=urlparse(callback)
@@ -179,6 +192,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
             f.write(f"source_repo={source_repo}\n")
             f.write(f"source_branch={source_branch}\n")
+            f.write(f"callback_url={callback}\n")
           with open(os.environ["GITHUB_OUTPUT"],"a") as f:
             f.write(f"app_name={app_name.replace(chr(10),' ')}\n")
             f.write(f"app_id={app_id}\n")
@@ -567,7 +581,7 @@ jobs:
         env:
           EVENT_PATH: ${{ github.event_path }}
           APP_ID: ${{ steps.config.outputs.app_id }}
-          CALLBACK_URL: ${{ github.event.client_payload.config.callbackUrl || github.event.client_payload.callbackUrl }}
+          CALLBACK_URL: ${{ steps.config.outputs.callback_url }}
           APP_LINK_URL: ${{ github.event.client_payload.config.appLinkUrl || github.event.client_payload.appLinkUrl }}
           VERSION_NAME: ${{ steps.config.outputs.version_name }}
           VERSION_CODE: ${{ steps.config.outputs.version_code }}
