@@ -254,7 +254,7 @@ jobs:
               var isRequest = typeof Request !== 'undefined' && input instanceof Request;
               var raw = isRequest ? input.url : (input instanceof URL ? input.href : String(input));
               var parsed = new URL(raw, window.location.href);
-              if (parsed.origin !== window.location.origin || !/^\\/api(?:\\/|$)/.test(parsed.pathname)) return input;
+              if (parsed.origin !== window.location.origin || !/^\/api(?:\/|$)/.test(parsed.pathname)) return input;
               var target = API_ORIGIN + parsed.pathname + parsed.search + parsed.hash;
               return isRequest ? new Request(target, input) : target;
             }
@@ -268,7 +268,7 @@ jobs:
               var args = Array.prototype.slice.call(arguments, 2);
               try {
                 var parsed = new URL(String(url), window.location.href);
-                if (parsed.origin === window.location.origin && /^\\/api(?:\\/|$)/.test(parsed.pathname)) {
+                if (parsed.origin === window.location.origin && /^\/api(?:\/|$)/.test(parsed.pathname)) {
                   url = API_ORIGIN + parsed.pathname + parsed.search + parsed.hash;
                 }
               } catch (error) {}
