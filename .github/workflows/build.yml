@@ -169,6 +169,10 @@ jobs:
               "StatusBar":{"backgroundColor":clean(p.get("themeColor"),"#071a33",7),"style":clean(p.get("statusBar"),"light",8).upper()}
             }
           }
+          # MI Assistant is a full-stack app: its bundled frontend must call the live
+          # Vercel API using Capacitor's native HTTP bridge, not localhost.
+          if source_repo == "chandchand1514-blip/mi-assistant-app" and source_branch == "supabase-unified-auth":
+            config["plugins"]["CapacitorHttp"]={"enabled":True}
           if not source_repo:
             config["server"]={"url":app_url,"cleartext":False,"allowNavigation":[app_url.split("/")[2]]}
           json.dump(config,open("generated/capacitor.config.json","w"),indent=2)
@@ -232,6 +236,61 @@ jobs:
               rsync -a --delete --exclude='.git' --exclude='node_modules' --exclude='android' --exclude='ios' --exclude='.github' --exclude='dist' /tmp/app-source/ www/
             fi
             test -s www/index.html
+            # MI Assistant's source is bundled locally, but its Express API remains
+            # hosted on the Vercel origin. Route only /api requests to that origin.
+            # CapacitorHttp is enabled above so Android uses native networking (no CORS).
+            if [ "$SOURCE_REPO" = "chandchand1514-blip/mi-assistant-app" ] && [ "$SOURCE_BRANCH" = "supabase-unified-auth" ]; then
+              python3 - <<'PY'
+          from pathlib import Path
+          import json
+          options=json.load(open("generated/build-options.json", encoding="utf-8"))
+          api_origin=str(options.get("appUrl", "")).rstrip("/")
+          if not api_origin.startswith("https://"):
+              raise SystemExit("MI Assistant API origin must use HTTPS")
+          bridge = r"""(function () {
+            'use strict';
+            var API_ORIGIN = __API_ORIGIN__;
+            function rewrite(input) {
+              var isRequest = typeof Request !== 'undefined' && input instanceof Request;
+              var raw = isRequest ? input.url : (input instanceof URL ? input.href : String(input));
+              var parsed = new URL(raw, window.location.href);
+              if (parsed.origin !== window.location.origin || !/^\\/api(?:\\/|$)/.test(parsed.pathname)) return input;
+              var target = API_ORIGIN + parsed.pathname + parsed.search + parsed.hash;
+              return isRequest ? new Request(target, input) : target;
+            }
+            var originalFetch = window.fetch.bind(window);
+            window.fetch = function (input, init) {
+              try { input = rewrite(input); } catch (error) {}
+              return originalFetch(input, init);
+            };
+            var originalOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function (method, url) {
+              var args = Array.prototype.slice.call(arguments, 2);
+              try {
+                var parsed = new URL(String(url), window.location.href);
+                if (parsed.origin === window.location.origin && /^\\/api(?:\\/|$)/.test(parsed.pathname)) {
+                  url = API_ORIGIN + parsed.pathname + parsed.search + parsed.hash;
+                }
+              } catch (error) {}
+              return originalOpen.apply(this, [method, url].concat(args));
+            };
+          })();""".replace("__API_ORIGIN__", json.dumps(api_origin))
+          Path("www/mi-assistant-api-bridge.js").write_text(bridge, encoding="utf-8")
+          page=Path("www/index.html")
+          html=page.read_text(encoding="utf-8")
+          tag='<script src="./mi-assistant-api-bridge.js"></script>'
+          if tag not in html:
+              head_end=html.lower().find("</head>")
+              if head_end >= 0:
+                  html=html[:head_end] + tag + html[head_end:]
+              else:
+                  body_start=html.lower().find("<body")
+                  if body_start < 0: raise SystemExit("MI Assistant index.html has no head or body insertion point")
+                  html=html[:body_start] + tag + html[body_start:]
+              page.write_text(html, encoding="utf-8")
+          print("MI Assistant native API routing bridge installed.")
+          PY
+            fi
           else
             printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:transparent"></body></html>' > www/index.html
           fi
