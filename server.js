@@ -24,7 +24,9 @@ function supabaseConfig() {
   if (parsed.pathname === '/') parsed.pathname = '';
   parsed.search = '';
   parsed.hash = '';
-  const url = parsed.origin + parsed.pathname;
+  // Supabase project URLs must be rooted at the project origin. Never retain /rest/v1
+  // or any pasted dashboard/API path; Auth endpoints are /auth/v1 and REST is /rest/v1.
+  const url = parsed.origin;
   return { url, key, headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' } };
 }
 function encryptStoredToken(value) {
