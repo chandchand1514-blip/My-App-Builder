@@ -449,7 +449,7 @@ async function openAppDetails(id){
     $('revealAppDetails').hidden=true;
     $('revealAppDetails').textContent='Show Details';
     $('revealAppDetails').setAttribute('aria-expanded','true');
-    const apkUrl=asset?.browser_download_url||(app.buildId?'https://github.com/chandchand1514-blip/My-App-Builder/releases/download/capacitor-'+encodeURIComponent(app.buildId)+'/app.apk':'');
+    const apkUrl=asset?.browser_download_url||'';
     $('appDetailsActions').innerHTML=(apkUrl?'<a class="download-link" href="'+esc(apkUrl)+'" target="_blank" rel="noopener">⬇ Download APK</a>':'<span class="hint">APK abhi available nahi hai.</span>')+
       '<button type="button" class="delete-btn" id="detailsDelete">Delete</button>';
     $('detailsDelete').addEventListener('click',()=>{
