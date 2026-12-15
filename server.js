@@ -58,10 +58,20 @@ async function listOwnedApps(ownerIds) {
   const ids = normalizeOwnerIds(ownerIds);
   if (!ids.length) return [];
   const db = supabaseConfig();
-  const response = await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
-    headers: db.headers, params: { select: '*', owner_id: 'in.(' + ids.join(',') + ')', order: 'created_at.desc', limit: 100 }, timeout: 15000
-  });
-  return (response.data || []).map(fromSupabase);
+  const allRows = [];
+  const pageSize = 1000;
+  // Read every page. Never silently hide older apps behind a fixed list limit.
+  for (let offset = 0; offset < 100000; offset += pageSize) {
+    const response = await axios.get(db.url + '/rest/v1/' + SUPABASE_TABLE, {
+      headers: { ...db.headers, Range: offset + '-' + (offset + pageSize - 1), 'Range-Unit': 'items' },
+      params: { select: '*', owner_id: 'in.(' + ids.join(',') + ')', order: 'created_at.desc', limit: pageSize },
+      timeout: 20000
+    });
+    const rows = response.data || [];
+    allRows.push(...rows);
+    if (rows.length < pageSize) break;
+  }
+  return allRows.map(fromSupabase);
 }
 async function findOwnedApp(ownerIds, id) {
   const ids = normalizeOwnerIds(ownerIds);
@@ -425,25 +435,40 @@ app.get('/api/build-status/:buildId', requireBuilderDevice, async (req, res) => 
   }
 });
 
-// Deletion is scoped to this browser's locally generated builder ID.
+// Permanent account-scoped deletion: remove the Supabase record first so it
+// can never reappear in Saved Apps. GitHub release cleanup is best-effort.
 app.delete('/delete-app/:id', requireBuilderDevice, async (req, res) => {
   try {
-    const owned = await findOwnedApp(req.builderOwnerIds || req.builderId, req.params.id);
-    if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is browser ka nahi hai.' });
-    if (!process.env.GITHUB_REPO || !process.env.GITHUB_TOKEN) return res.status(503).json({ success:false, error:'GitHub delete service configured nahi hai.' });
-    try {
-      await axios.delete('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + owned.buildId, {
-        headers: { Authorization:'Bearer ' + process.env.GITHUB_TOKEN, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28' },
-        timeout:15000
-      });
-    } catch (error) {
-      if (error.response?.status !== 404) throw error;
+    const ownerIds = req.builderOwnerIds || req.builderId;
+    const owned = await findOwnedApp(ownerIds, req.params.id);
+    if (!owned) return res.status(404).json({ success:false, error:'App nahi mila ya is account ka nahi hai.' });
+
+    // The account record is the source of truth for Saved Apps.
+    await deleteOwnedApp(ownerIds, owned.id);
+
+    let releaseDeleted = false;
+    let releaseCleanupWarning = '';
+    if (process.env.GITHUB_REPO && process.env.GITHUB_TOKEN) {
+      try {
+        await axios.delete('https://api.github.com/repos/' + process.env.GITHUB_REPO + '/releases/tags/capacitor-' + owned.buildId, {
+          headers: { Authorization:'Bearer ' + process.env.GITHUB_TOKEN, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2022-11-28' },
+          timeout:15000
+        });
+        releaseDeleted = true;
+      } catch (error) {
+        if (error.response?.status === 404) releaseDeleted = true;
+        else {
+          releaseCleanupWarning = 'Saved Apps se record permanently delete ho gaya; GitHub release cleanup complete nahi ho saka.';
+          console.warn('GitHub release cleanup failed after account record deletion:', error.response?.status || error.message);
+        }
+      }
+    } else {
+      releaseCleanupWarning = 'Saved Apps se record permanently delete ho gaya; GitHub release credentials configured nahi hain.';
     }
-    await deleteOwnedApp(req.builderOwnerIds || req.builderId, owned.id);
-    res.json({ success:true });
+    res.json({ success:true, permanentlyDeleted:true, releaseDeleted, warning:releaseCleanupWarning });
   } catch (error) {
     console.error('Owned app delete failed:', error.response?.status || error.message);
-    res.status(503).json({ success:false, error:'App delete nahi ho saka.' });
+    res.status(503).json({ success:false, error:'App delete nahi ho saka. Record delete confirm nahi hua.' });
   }
 });
 
