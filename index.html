@@ -80,17 +80,19 @@ body>.wrap{min-height:100vh}
 .app-title{min-width:0;overflow-wrap:anywhere}.app-title b{display:block;overflow-wrap:anywhere}.app-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}.app-actions a{white-space:nowrap}
 .app .app-logo-wrap{width:46px;height:46px;flex-basis:46px}.app .app-logo-fallback{font-size:21px}
 /* Compact saved-app cards: prevent long names and timestamps from squeezing into vertical letters. */
-#savedAppsPage .top-apps-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
-#savedAppsPage .top-apps-list .app{display:grid!important;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0;padding:12px!important;border:1px solid #294866;border-radius:14px;background:#091d32}
-#savedAppsPage .app-main{display:flex;align-items:center;gap:10px;width:100%;min-width:0;flex:1 1 auto;padding:0;border:0;background:transparent;color:inherit;text-align:left}
+#savedAppsPage .top-apps-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#savedAppsPage .top-apps-list .app{display:flex!important;flex-direction:column;align-items:stretch;gap:8px;min-width:0;padding:9px!important;border:1px solid #294866;border-radius:12px;background:#091d32}
+#savedAppsPage .app-main{display:flex;align-items:center;gap:7px;width:100%;min-width:0;flex:1 1 auto;padding:0;border:0;background:transparent;color:inherit;text-align:left}
+#savedAppsPage .app .app-logo-wrap{width:36px;height:36px;flex:0 0 36px}
+#savedAppsPage .app .app-logo-fallback{font-size:17px}
 #savedAppsPage .app-main .app-title{display:block;flex:1;min-width:0;overflow:hidden}
-#savedAppsPage .app-title b{display:block;max-width:100%;font-size:14px;line-height:1.25;white-space:normal;overflow-wrap:break-word;word-break:normal}
-#savedAppsPage .app-title small{display:block;margin-top:4px;color:var(--muted);font-size:11px;line-height:1.2;white-space:normal;overflow-wrap:normal}
-#savedAppsPage .app-actions{display:flex!important;align-items:center;justify-content:flex-start!important;flex-wrap:wrap;gap:8px;width:100%!important;padding:0!important}
-#savedAppsPage .app-actions a,#savedAppsPage .app-actions button{font-size:12px;line-height:1.2;white-space:nowrap}
-#savedAppsPage .app-actions .apk-not-ready{color:var(--muted);font-size:11px}
+#savedAppsPage .app-title b{display:-webkit-box;max-width:100%;font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere;word-break:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#savedAppsPage .app-title small{display:block;margin-top:3px;color:var(--muted);font-size:9px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#savedAppsPage .app-actions{display:flex!important;align-items:center;justify-content:flex-start!important;flex-wrap:wrap;gap:5px;width:100%!important;padding:0!important}
+#savedAppsPage .app-actions a,#savedAppsPage .app-actions button{font-size:10px;line-height:1.1;white-space:nowrap;padding:6px 7px!important;min-width:0}
+#savedAppsPage .app-actions .apk-not-ready{color:var(--muted);font-size:9px}
 #savedAppsCount{display:inline-flex;align-items:center;margin:0 0 8px;padding:5px 10px;border:1px solid #31516f;border-radius:999px;background:#0a2138;color:#9ff4d9;font-size:12px;font-weight:700}
-@media(max-width:380px){#savedAppsPage .top-apps-list{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:340px){#savedAppsPage .top-apps-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}#savedAppsPage .top-apps-list .app{padding:7px!important}#savedAppsPage .app .app-logo-wrap{width:30px;height:30px;flex-basis:30px}}
 
 html{height:auto!important;min-height:100%!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:auto!important;touch-action:pan-y pinch-zoom!important}
 body{position:relative!important;display:block!important;width:100%!important;height:auto!important;min-height:100dvh!important;max-height:none!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:auto!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-y pinch-zoom!important}
