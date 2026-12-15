@@ -266,7 +266,44 @@ html body #savedAppsPage #savedAppsList .app-actions button{
  html body #savedAppsPage #savedAppsList .app-actions a,
  html body #savedAppsPage #savedAppsList .app-actions button{font-size:9px!important;padding:5px 5px!important}
 }
-.saved-app-mini{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:10px 0;border:1px solid var(--line,#29405b);border-radius:13px;background:rgba(255,255,255,.035);min-width:0}.saved-app-mini-icon{width:46px;height:46px;flex:0 0 46px;border-radius:11px;background:#10243b;display:grid;place-items:center;overflow:hidden;font-size:22px}.saved-app-mini-icon img{width:100%;height:100%;object-fit:cover}.saved-app-mini-copy{min-width:0}.saved-app-mini-copy h2{margin:0 0 3px;font-size:15px}.saved-app-mini-copy p{margin:0;font-size:11px;color:var(--muted,#9aabc0);overflow-wrap:anywhere}.saved-app-mini+#appDetailsActions{margin-bottom:8px}#revealAppDetails{width:100%;margin:6px 0 10px;font-size:12px}#appDetailsContent[hidden]{display:none!important}</style></head>
+.saved-app-mini{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:10px 0;border:1px solid var(--line,#29405b);border-radius:13px;background:rgba(255,255,255,.035);min-width:0}.saved-app-mini-icon{width:46px;height:46px;flex:0 0 46px;border-radius:11px;background:#10243b;display:grid;place-items:center;overflow:hidden;font-size:22px}.saved-app-mini-icon img{width:100%;height:100%;object-fit:cover}.saved-app-mini-copy{min-width:0}.saved-app-mini-copy h2{margin:0 0 3px;font-size:15px}.saved-app-mini-copy p{margin:0;font-size:11px;color:var(--muted,#9aabc0);overflow-wrap:anywhere}.saved-app-mini+#appDetailsActions{margin-bottom:8px}#revealAppDetails{width:100%;margin:6px 0 10px;font-size:12px}#appDetailsContent[hidden]{display:none!important}
+/* MI Assistant iframe only: compact the entire Builder page without changing standalone Builder. */
+html[data-mi-embed="1"] body{padding:7px!important;font-size:12px!important}
+html[data-mi-embed="1"] .wrap{max-width:100%!important;width:100%!important}
+html[data-mi-embed="1"] .hero{padding:11px 10px!important;border-radius:12px!important;margin-bottom:9px!important}
+html[data-mi-embed="1"] .hero h1{font-size:18px!important;margin-bottom:4px!important}
+html[data-mi-embed="1"] .hero p{font-size:11px!important;line-height:1.35!important}
+html[data-mi-embed="1"] .hero-top{gap:6px!important;margin-bottom:8px!important}
+html[data-mi-embed="1"] .language-control{padding:6px 8px!important;gap:5px!important}
+html[data-mi-embed="1"] .panel{padding:10px!important;border-radius:12px!important;margin:8px 0!important}
+html[data-mi-embed="1"] .panel h2{font-size:14px!important;margin-bottom:8px!important}
+html[data-mi-embed="1"] label{font-size:11px!important;margin:5px 0 4px!important}
+html[data-mi-embed="1"] input,html[data-mi-embed="1"] select{min-height:35px!important;padding:7px 9px!important;font-size:12px!important;border-radius:8px!important}
+html[data-mi-embed="1"] .custom-select-trigger{min-height:35px!important;padding:7px 30px 7px 9px!important;font-size:12px!important;border-radius:8px!important}
+html[data-mi-embed="1"] .custom-select-option{min-height:35px!important;padding:8px!important;font-size:12px!important}
+html[data-mi-embed="1"] .grid,html[data-mi-embed="1"] .checks{gap:7px!important}
+html[data-mi-embed="1"] .hint,html[data-mi-embed="1"] .section-note{font-size:10px!important;line-height:1.35!important}
+html[data-mi-embed="1"] .btn{padding:10px!important;font-size:13px!important;border-radius:9px!important;margin-top:9px!important}
+html[data-mi-embed="1"] .wizard-top{padding:10px!important;margin-bottom:9px!important;border-radius:11px!important}
+html[data-mi-embed="1"] .wizard-progress-label{font-size:11px!important}
+html[data-mi-embed="1"] .wizard-nav{gap:7px!important;margin-top:10px!important}
+html[data-mi-embed="1"] .wizard-nav .btn{min-height:38px!important;padding:8px!important;font-size:12px!important}
+html[data-mi-embed="1"] .upload-card{min-height:58px!important;padding:8px!important;gap:7px!important}
+html[data-mi-embed="1"] .upload-symbol{width:32px!important;height:32px!important;flex-basis:32px!important;font-size:18px!important}
+html[data-mi-embed="1"] .upload-copy strong{font-size:11px!important}html[data-mi-embed="1"] .upload-copy small{font-size:9px!important}
+html[data-mi-embed="1"] .review-card,html[data-mi-embed="1"] .behaviour-inline{padding:9px!important;margin:8px 0!important}
+html[data-mi-embed="1"] .review-row{font-size:11px!important;gap:7px!important}
+html[data-mi-embed="1"] .app{padding:8px!important;gap:7px!important;margin:6px 0!important}
+html[data-mi-embed="1"] .app .app-logo-wrap{width:34px!important;height:34px!important;flex-basis:34px!important}
+html[data-mi-embed="1"] .app-title b{font-size:11px!important}html[data-mi-embed="1"] .app small{font-size:9px!important}
+html[data-mi-embed="1"] .app-actions a,html[data-mi-embed="1"] .app-actions button{font-size:10px!important;padding:5px 6px!important}
+html[data-mi-embed="1"] .page-nav{gap:5px!important;margin-bottom:8px!important}
+html[data-mi-embed="1"] .page-nav-btn{min-height:35px!important;padding:7px!important;font-size:11px!important}
+html[data-mi-embed="1"] .details-image{padding:7px!important;gap:5px!important;font-size:11px!important}
+html[data-mi-embed="1"] .details-image img{max-height:150px!important}
+html[data-mi-embed="1"] .foot{padding:10px!important;font-size:10px!important}
+@media(min-width:641px){html[data-mi-embed="1"] .grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}html[data-mi-embed="1"] .checks{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style><script>if(new URLSearchParams(location.search).get("mi_embed")==="1"){document.documentElement.setAttribute("data-mi-embed","1");}</script></head>
 <body><div id="validationToast" class="validation-toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="validation-toast-icon" aria-hidden="true">!</span><span class="validation-toast-message" id="validationToastMessage">Please check the required field.</span></div><main class="wrap">
 <header class="hero"><div class="hero-top"><div class="language-control notranslate" translate="no"><span aria-hidden="true">🌐</span><label class="language-label" for="pageLanguage">भाषा / Language</label><select id="pageLanguage" aria-label="Choose language"><option value="hi">हिन्दी</option><option value="hinglish" selected>Hinglish</option><option value="en">English</option><option value="bn">বাংলা</option><option value="ta">தமிழ்</option><option value="te">తెలుగు</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option><option value="pa">ਪੰਜਾਬੀ</option><option value="or">ଓଡ଼ିଆ</option><option value="as">অসমীয়া</option><option value="ur">اردو</option><option value="sa">संस्कृतम्</option><option value="kok">कोंकणी</option><option value="mni">মৈতৈলোন্</option><option value="ne">नेपाली</option><option value="ks">कॉशुर</option><option value="sd">سنڌي</option><option value="doi">डोगरी</option><option value="brx">बड़ो</option><option value="sat">संताली</option></select></div></div><h1>My App Builder</h1><p>Apni website ko Android app mein badlein. App identity, icon, splash screen, navigation, native permissions aur build options ek jagah set karein.</p><div id="google_translate_element" aria-hidden="true"></div></header>
 <nav class="page-nav" id="builderPageNav" aria-label="Main pages"><button type="button" class="page-nav-btn active" id="openBuilderPage">＋ Build App</button><button type="button" class="page-nav-btn" id="openSavedAppsPage">▣ Saved Apps</button></nav>
