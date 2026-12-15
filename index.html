@@ -606,7 +606,7 @@ async function fetchApps(){
     }).join(''):'<p class="hint">Is email account mein abhi koi saved app nahi mila.</p>';
     $('savedAppsCount').textContent='Total Apps: '+apps.length;
     $('savedAppsList').querySelectorAll('[data-open-id]').forEach(b=>b.addEventListener('click',()=>openAppDetails(b.dataset.openId)));
-    $('savedAppsList').querySelectorAll('[data-edit-id]').forEach(b=>{b.onclick=e=>{e.preventDefault();e.stopPropagation();const id=b.getAttribute('data-edit-id');if(id)openAppDetails(id);};});
+    $('savedAppsList').querySelectorAll('[data-edit-id]').forEach(b=>{b.onclick=e=>{e.preventDefault();e.stopPropagation();const id=b.getAttribute('data-edit-id');if(id)editApp(id);};});
     $('savedAppsList').querySelectorAll('[data-delete-id]').forEach(b=>b.addEventListener('click',()=>openDeleteModal(b.dataset.deleteId,b)));
     return apps.length;
   }catch(e){$('savedAppsList').textContent=e.message||'App list abhi load nahi ho saki.';return 0}
