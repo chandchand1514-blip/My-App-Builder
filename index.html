@@ -266,7 +266,7 @@ html body #savedAppsPage #savedAppsList .app-actions button{
  html body #savedAppsPage #savedAppsList .app-actions a,
  html body #savedAppsPage #savedAppsList .app-actions button{font-size:9px!important;padding:5px 5px!important}
 }
-</style></head>
+.saved-app-mini{display:flex;align-items:center;gap:10px;padding:10px 12px;margin:10px 0;border:1px solid var(--line,#29405b);border-radius:13px;background:rgba(255,255,255,.035);min-width:0}.saved-app-mini-icon{width:46px;height:46px;flex:0 0 46px;border-radius:11px;background:#10243b;display:grid;place-items:center;overflow:hidden;font-size:22px}.saved-app-mini-icon img{width:100%;height:100%;object-fit:cover}.saved-app-mini-copy{min-width:0}.saved-app-mini-copy h2{margin:0 0 3px;font-size:15px}.saved-app-mini-copy p{margin:0;font-size:11px;color:var(--muted,#9aabc0);overflow-wrap:anywhere}.saved-app-mini+#appDetailsActions{margin-bottom:8px}#revealAppDetails{width:100%;margin:6px 0 10px;font-size:12px}#appDetailsContent[hidden]{display:none!important}</style></head>
 <body><div id="validationToast" class="validation-toast" role="status" aria-live="polite" aria-atomic="true" hidden><span class="validation-toast-icon" aria-hidden="true">!</span><span class="validation-toast-message" id="validationToastMessage">Please check the required field.</span></div><main class="wrap">
 <header class="hero"><div class="hero-top"><div class="language-control notranslate" translate="no"><span aria-hidden="true">🌐</span><label class="language-label" for="pageLanguage">भाषा / Language</label><select id="pageLanguage" aria-label="Choose language"><option value="hi">हिन्दी</option><option value="hinglish" selected>Hinglish</option><option value="en">English</option><option value="bn">বাংলা</option><option value="ta">தமிழ்</option><option value="te">తెలుగు</option><option value="mr">मराठी</option><option value="gu">ગુજરાતી</option><option value="kn">ಕನ್ನಡ</option><option value="ml">മലയാളം</option><option value="pa">ਪੰਜਾਬੀ</option><option value="or">ଓଡ଼ିଆ</option><option value="as">অসমীয়া</option><option value="ur">اردو</option><option value="sa">संस्कृतम्</option><option value="kok">कोंकणी</option><option value="mni">মৈতৈলোন্</option><option value="ne">नेपाली</option><option value="ks">कॉशुर</option><option value="sd">سنڌي</option><option value="doi">डोगरी</option><option value="brx">बड़ो</option><option value="sat">संताली</option></select></div></div><h1>My App Builder</h1><p>Apni website ko Android app mein badlein. App identity, icon, splash screen, navigation, native permissions aur build options ek jagah set karein.</p><div id="google_translate_element" aria-hidden="true"></div></header>
 <nav class="page-nav" id="builderPageNav" aria-label="Main pages"><button type="button" class="page-nav-btn active" id="openBuilderPage">＋ Build App</button><button type="button" class="page-nav-btn" id="openSavedAppsPage">▣ Saved Apps</button></nav>
@@ -342,7 +342,7 @@ html body #savedAppsPage #savedAppsList .app-actions button{
 
 <section id="savedAppsPage" class="panel" hidden aria-label="Saved apps"><h2>Saved Apps</h2><p class="section-note">Is email account se banaye gaye apps yahan dikhenge.</p><div id="savedAppsCount" aria-live="polite">Total Apps: 0</div><div id="savedAppsList" class="top-apps-list"></div></section>
 
-<section id="appDetailsPage" class="panel" hidden aria-label="Saved app details"><div class="wizard-nav" style="margin-top:0"><button type="button" class="btn secondary" id="appDetailsBack">← Saved Apps</button></div><h2 id="appDetailsTitle">App details</h2><div id="appDetailsActions" class="app-actions"></div><button type="button" class="btn secondary" id="revealAppDetails" aria-expanded="false">Show Details</button><div id="appDetailsContent" class="review-card" hidden></div><div id="appDetailsEditorAction" hidden><button type="button" class="btn" id="openFullEditor">Open Full Editor</button></div></section>
+<section id="appDetailsPage" class="panel" hidden aria-label="Saved app details"><div class="wizard-nav" style="margin-top:0"><button type="button" class="btn secondary" id="appDetailsBack">← Saved Apps</button></div><div class="saved-app-mini" id="appDetailsMini"><div class="saved-app-mini-icon" id="appDetailsMiniIcon">📦</div><div class="saved-app-mini-copy"><h2 id="appDetailsTitle">App details</h2><p id="appDetailsMiniMeta">Saved APK details</p></div></div><div id="appDetailsActions" class="app-actions"></div><button type="button" class="btn secondary" id="revealAppDetails" aria-expanded="false">＋ Puri details aur photos dekhein</button><div id="appDetailsContent" class="review-card" hidden></div><div id="appDetailsEditorAction" hidden><button type="button" class="btn" id="openFullEditor">Open Full Editor</button></div></section>
 <div class="modal-backdrop" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle"><div class="premium-modal"><div class="modal-icon" aria-hidden="true">🗑️</div><h3 id="deleteModalTitle">APK permanently delete karein?</h3><p id="deleteModalText">Yeh release aur iska APK download link GitHub se hamesha ke liye remove ho jayega. Is action ko undo nahi kiya ja sakta.</p><div class="modal-actions"><button type="button" id="cancelDeleteBtn">Cancel</button><button type="button" class="danger" id="confirmDeleteBtn">Delete permanently</button></div></div></div>
 <div class="foot">My App Builder · Build cloud par GitHub Actions se hota hai. APK ko phone par install karne se pehle permissions check karein.</div>
 </main>
@@ -534,11 +534,13 @@ async function openAppDetails(id){
     $('appDetailsContent').innerHTML=rows.map(([k,v])=>'<div class="review-row"><span>'+esc(k)+'</span><strong>'+esc(String(v))+'</strong></div>').join('')+
       img('App icon',cfg.appIconUrl)+img('Special Screen / Splash image',cfg.splashImageUrl)+
       '<p class="hint">App ki poori configuration Supabase account mein save hai. Edit par wahi saved settings restore hongi.</p>';
-    $('appDetailsContent').hidden=false;
-    $('appDetailsEditorAction').hidden=false;
-    $('revealAppDetails').hidden=true;
-    $('revealAppDetails').textContent='Show Details';
-    $('revealAppDetails').setAttribute('aria-expanded','true');
+    $('appDetailsMiniMeta').textContent=(cfg.packageName||'Package ID nahi hai')+' · '+(cfg.versionName||'Version')+' · '+(cfg.appUrl||'');
+    $('appDetailsMiniIcon').innerHTML=cfg.appIconUrl&&/^https:\/\//i.test(cfg.appIconUrl)?'<img src="'+esc(cfg.appIconUrl)+'" alt="App icon">':'📦';
+    $('appDetailsContent').hidden=true;
+    $('appDetailsEditorAction').hidden=true;
+    $('revealAppDetails').hidden=false;
+    $('revealAppDetails').textContent='＋ Puri details aur photos dekhein';
+    $('revealAppDetails').setAttribute('aria-expanded','false');
     const apkUrl=asset?.browser_download_url||'';
     $('appDetailsActions').innerHTML=(apkUrl?'<a class="download-link" href="'+esc(apkUrl)+'" target="_blank" rel="noopener">⬇ Download APK</a>':'<span class="hint">APK abhi available nahi hai.</span>')+
       '<button type="button" class="delete-btn" id="detailsDelete">Delete</button>';
@@ -551,7 +553,7 @@ async function openAppDetails(id){
       $('appDetailsContent').hidden=!visible;
       $('appDetailsEditorAction').hidden=!visible;
       $('revealAppDetails').setAttribute('aria-expanded',String(visible));
-      $('revealAppDetails').textContent=visible?'Hide Details':'Show Details';
+      $('revealAppDetails').textContent=visible?'− Details band karein':'＋ Puri details aur photos dekhein';
     };
     $('openFullEditor').textContent='Edit App';
     $('openFullEditor').onclick=()=>editApp(activeDetailsId);
