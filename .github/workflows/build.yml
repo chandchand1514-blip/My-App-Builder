@@ -929,8 +929,9 @@ jobs:
                         getWindow().setStatusBarColor(android.graphics.Color.parseColor("%s"));
                         getWindow().setNavigationBarColor(android.graphics.Color.parseColor("%s"));
                     }, %d);
+                    final android.view.ViewGroup content = findViewById(android.R.id.content);
+                    content.setBackgroundColor(android.graphics.Color.parseColor("%s"));
                     if (%s) {
-                        final android.view.ViewGroup content = findViewById(android.R.id.content);
                         final android.widget.ImageView splash = new android.widget.ImageView(this);
                         splash.setImageResource(R.drawable.splash_full);
                         splash.setScaleType(android.widget.ImageView.ScaleType.%s);
@@ -946,7 +947,7 @@ jobs:
                         }, %d);
                     }
                 }
-              """ % (splash,splash,top,bottom,duration,str(bool(p.get("splashImageUrl"))).lower(),fit_java,splash,image_size,image_size,image_x,image_y,duration)
+              """ % (splash,splash,top,bottom,duration,splash,str(bool(p.get("splashImageUrl"))).lower(),fit_java,splash,image_size,image_size,image_x,image_y,duration)
               source=source[:class_match.end()]+code+source[class_match.end():]
               open(path,"w",encoding="utf-8").write(source)
           elif kotlin_files:
@@ -962,8 +963,9 @@ jobs:
               insert_at=oncreate.end()+super_call.end()
               code="""
                   // MY_APP_BUILDER_FULLSCREEN_SPLASH
+                  val content = findViewById<android.view.ViewGroup>(android.R.id.content)
+                  content.setBackgroundColor(android.graphics.Color.parseColor("%s"))
                   if (%s) {
-                      val content = findViewById<android.view.ViewGroup>(android.R.id.content)
                       val splash = android.widget.ImageView(this)
                       splash.setImageResource(R.drawable.splash_full)
                       splash.scaleType = android.widget.ImageView.ScaleType.%s
@@ -981,7 +983,7 @@ jobs:
                           (splash.parent as? android.view.ViewGroup)?.removeView(splash)
                       }, %d)
                   }
-              """ % (str(bool(p.get("splashImageUrl"))).lower(),fit_java,str(p.get("splashColor","#071a33")),image_size,image_size,image_x,image_y,int(p.get("splashDuration",2500) or 2500))
+              """ % (str(p.get("splashColor","#071a33")),str(bool(p.get("splashImageUrl"))).lower(),fit_java,str(p.get("splashColor","#071a33")),image_size,image_size,image_x,image_y,int(p.get("splashDuration",2500) or 2500))
               source=source[:insert_at]+"\n"+code+source[insert_at:]
               open(path,"w",encoding="utf-8").write(source)
           else:
